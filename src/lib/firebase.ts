@@ -22,11 +22,26 @@ export const PRIMARY_ADMIN_EMAIL = 'bushgeorge477@gmail.com';
 export const PRIMARY_OWNER_NAME = 'GEORGE BUSH';
 export const PRIMARY_OWNER_PHONE = '0768832979';
 
-// In-memory session token for server-verified email / owner / admin sessions (never stored in localStorage)
-let memorySessionToken: string | null = null;
+// Session token persistence in localStorage and memory for robust cross-device & reload support
+let memorySessionToken: string | null = (() => {
+  try {
+    return localStorage.getItem('bwd_xmd_token');
+  } catch {
+    return null;
+  }
+})();
 
 export function setMemoryAuthToken(token: string | null): void {
   memorySessionToken = token;
+  try {
+    if (token) {
+      localStorage.setItem('bwd_xmd_token', token);
+    } else {
+      localStorage.removeItem('bwd_xmd_token');
+    }
+  } catch {
+    // ignore
+  }
 }
 
 export function hasMemoryAuthToken(): boolean {

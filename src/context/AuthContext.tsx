@@ -149,8 +149,69 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [serverUser, setServerUser] = useState<SessionUser | null>(null);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [serverUser, setServerUser] = useState<SessionUser | null>(() => {
+    try {
+      const token = localStorage.getItem('bwd_xmd_token');
+      if (!token) return null;
+      const parts = token.split('.');
+      if (parts.length !== 3) return null;
+      const base64Payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const payloadJson = JSON.parse(atob(base64Payload)) as {
+        uid: string;
+        email: string;
+        displayName: string;
+        phoneNumber?: string;
+        role: 'USER' | 'ADMIN';
+        loginRole: 'owner' | 'admin' | 'user';
+        email_verified: boolean;
+        exp: number;
+      };
+      if (payloadJson.exp && payloadJson.exp <= Math.floor(Date.now() / 1000)) {
+        localStorage.removeItem('bwd_xmd_token');
+        return null;
+      }
+      return {
+        uid: payloadJson.uid,
+        email: payloadJson.email,
+        displayName: payloadJson.displayName,
+        phoneNumber: payloadJson.phoneNumber || null,
+        emailVerified: payloadJson.email_verified,
+        isServerSession: true,
+        loginRole: payloadJson.loginRole,
+        role: payloadJson.role,
+      };
+    } catch {
+      return null;
+    }
+  });
+
+  const [profile, setProfile] = useState<UserProfile | null>(() => {
+    try {
+      const token = localStorage.getItem('bwd_xmd_token');
+      if (!token) return null;
+      const parts = token.split('.');
+      if (parts.length !== 3) return null;
+      const base64Payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const payloadJson = JSON.parse(atob(base64Payload)) as {
+        uid: string;
+        email: string;
+        displayName: string;
+        role: 'USER' | 'ADMIN';
+      };
+      return {
+        uid: payloadJson.uid,
+        email: payloadJson.email || 'user@bwdoficialsite.com',
+        displayName: payloadJson.displayName || 'Operator',
+        role: payloadJson.role === 'ADMIN' ? 'ADMIN' : 'USER',
+        subscriptionStatus: payloadJson.role === 'ADMIN' ? 'ACTIVE' : 'FREE',
+        credits: payloadJson.role === 'ADMIN' ? 999999 : 20,
+        referralCode: `BWD-${payloadJson.uid.slice(0, 6).toUpperCase()}`,
+        language: 'en',
+      };
+    } catch {
+      return null;
+    }
+  });
   const [tvTrial, setTvTrial] = useState<TvTrialRecord | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [platformConfig, setPlatformConfig] = useState<PlatformConfig>(DEFAULT_CONFIG);
