@@ -510,32 +510,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('bwd_xmd_ref', options.referralCode.trim());
     }
 
-    // Attempt native Firebase Email/Password authentication first when available
-    try {
-      if (options.mode === 'register') {
-        await signUpWithEmail(email, options.password, options.displayName);
-      } else {
-        await signInWithEmail(email, options.password);
-      }
-      return;
-    } catch (fbErr: unknown) {
-      const code =
-        typeof fbErr === 'object' && fbErr !== null && 'code' in fbErr
-          ? String((fbErr as { code?: unknown }).code || '')
-          : '';
-      const fallbackCodes = new Set([
-        'auth/operation-not-allowed',
-        'auth/admin-restricted-operation',
-        'auth/configuration-not-found',
-        'auth/user-not-found',
-        'auth/invalid-credential',
-        'auth/invalid-login-credentials',
-      ]);
-      if (!fallbackCodes.has(code)) {
-        throw fbErr;
-      }
-    }
-
     const bodyPayload = JSON.stringify({
       email,
       password: options.password,
@@ -568,7 +542,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     };
 
-    // If New User enters an existing email with matching credentials, seamlessly sign them in
     if (!res.ok && options.mode === 'register' && res.status === 400 && payload.error?.includes('already exists')) {
       res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -599,7 +572,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       email: payload.user.email,
       displayName: payload.user.displayName,
       role: payload.user.role,
-      subscriptionStatus: 'FREE',
+      subscriptionStatus: payload.user.role === 'ADMIN' ? 'ACTIVE' : 'FREE',
       credits: payload.user.credits,
       referralCode: payload.user.referralCode,
       language: payload.user.language,
