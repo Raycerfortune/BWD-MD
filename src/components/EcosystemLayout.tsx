@@ -40,7 +40,7 @@ const SIDEBAR_ITEMS: Array<{
   adminOnly?: boolean;
 }> = [
   { id: 'home', label: 'Home Overview', icon: Home },
-  { id: 'login', label: 'New User Login Menu', icon: LogIn },
+  { id: 'login', label: 'Sign In & Access Portal', icon: LogIn },
   { id: 'bots', label: 'BWD-XMD WhatsApp Bots', icon: Bot },
   { id: 'commands', label: 'Commands & V2.0', icon: Command },
   { id: 'bot_public', label: 'Public Bot (/bot)', icon: Globe },

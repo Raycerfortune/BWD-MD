@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, ArrowRight } from 'lucide-react';
+import { Volume2, VolumeX, ArrowRight, ShieldCheck, Cpu, Tv, Bot } from 'lucide-react';
 import neonCityBackdrop from '../assets/images/colorful_neon_metropolis_1797242094716.jpg';
 import bwdEmblem from '../assets/images/bwd_xmd_emblem_1797162346057.jpg';
 
@@ -54,26 +54,26 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
 
       const master = ctx.createGain();
       master.gain.setValueAtTime(0.001, ctx.currentTime);
-      master.gain.exponentialRampToValueAtTime(0.075, ctx.currentTime + 0.8);
+      master.gain.exponentialRampToValueAtTime(0.06, ctx.currentTime + 0.8);
       master.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 5.1);
       master.connect(ctx.destination);
 
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(640, ctx.currentTime);
-      filter.frequency.exponentialRampToValueAtTime(1850, ctx.currentTime + 2.3);
+      filter.frequency.exponentialRampToValueAtTime(1700, ctx.currentTime + 2.3);
       filter.frequency.exponentialRampToValueAtTime(520, ctx.currentTime + 5.0);
       filter.connect(master);
 
       const freqs = [130.81, 196.0, 233.08, 293.66, 392.0];
       freqs.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
-        osc.type = idx % 2 === 0 ? 'sawtooth' : 'triangle';
+        osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
         osc.frequency.setValueAtTime(freq, ctx.currentTime);
-        osc.detune.setValueAtTime((idx - 2) * 5, ctx.currentTime);
+        osc.detune.setValueAtTime((idx - 2) * 4, ctx.currentTime);
 
         const voiceGain = ctx.createGain();
-        voiceGain.gain.setValueAtTime(idx === 0 ? 0.34 : 0.15, ctx.currentTime);
+        voiceGain.gain.setValueAtTime(idx === 0 ? 0.3 : 0.14, ctx.currentTime);
         osc.connect(voiceGain);
         voiceGain.connect(filter);
         osc.start(ctx.currentTime);
@@ -100,7 +100,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
       }
 
       const utterance = new SpeechSynthesisUtterance(
-        'Welcome to BWD-XMD site, powered by Bush.',
+        'Welcome to BWD-XMD, the official platform powered by George Bush.',
       );
       utterance.rate = 0.96;
       utterance.pitch = 0.98;
@@ -147,7 +147,6 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
     };
     synth?.addEventListener?.('voiceschanged', handleVoicesChanged);
 
-    // Unlock automatically on first user gesture anywhere if browser blocked pre-gesture audio
     const handleGestureUnlock = () => {
       if (!audioEnabled) return;
       if (audioCtxRef.current?.state === 'suspended') {
@@ -236,7 +235,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
     finishedRef.current = true;
     setExiting(true);
     stopAmbientSound();
-    window.setTimeout(onComplete, 260);
+    window.setTimeout(onComplete, 240);
   };
 
   return (
@@ -246,7 +245,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
         exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       role="dialog"
-      aria-label="BWD-XMD Introduction"
+      aria-label="BWD-XMD Enterprise Platform Introduction"
     >
       {/* Colourful Neon High-Tech Metropolis Backdrop */}
       <div className="absolute inset-0 overflow-hidden">
@@ -257,43 +256,45 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
           className="w-full h-full object-cover scale-105 saturate-125 transition-transform duration-[5000ms] ease-out"
           style={{ transform: `scale(${1.02 + progress * 0.0008})` }}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#040711] via-[#040711]/55 to-[#040711]/40" />
-        <div className="absolute inset-0 bg-cyber-grid opacity-30" />
-        <div className="absolute inset-x-0 top-1/3 h-px bg-gradient-to-r from-transparent via-[#00F0FF]/70 to-[#EC4899]/50 animate-horizon-sweep" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#040711] via-[#040711]/70 to-[#040711]/55" />
+        <div className="absolute inset-0 bg-cyber-grid opacity-25" />
+        <div className="absolute inset-x-0 top-1/3 h-px bg-gradient-to-r from-transparent via-[#00F0FF]/60 to-[#8B5CF6]/50 animate-horizon-sweep" />
       </div>
 
-      {/* Top Controls */}
+      {/* Top Executive Bar */}
       <div className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
-        <span className="font-mono text-xs tracking-widest text-[#00F0FF] tabular-nums">
-          NEON OS BOOT · {Math.round(progress)}%
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-xs tracking-widest text-[#00F0FF] tabular-nums">
+            WWW.BWDOFICIALSITE.COM · {Math.round(progress)}%
+          </span>
+        </div>
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={toggleAudio}
-            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg bg-[#090F22]/90 border border-[#00F0FF]/40 text-xs font-medium text-[#00F0FF] hover:bg-[#00F0FF]/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg bg-[#090F22]/90 border border-[#00F0FF]/35 text-xs font-medium text-[#00F0FF] hover:bg-[#00F0FF]/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {audioEnabled ? (
               <Volume2 className="w-4 h-4 text-[#00F0FF]" />
             ) : (
               <VolumeX className="w-4 h-4 text-slate-400" />
             )}
-            {audioEnabled ? 'Welcome Voice On' : 'Enable Voice'}
+            {audioEnabled ? 'Audio Briefing On' : 'Enable Briefing'}
           </button>
           <button
             type="button"
             onClick={handleSkip}
             className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-lg bg-gradient-to-r from-[#00F0FF] to-[#8B5CF6] text-[#040711] font-semibold text-xs hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Enter Metropolis
+            Enter Platform
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Center Brand Reveal */}
-      <div className="relative z-10 flex flex-col items-center justify-center px-6 text-center max-w-3xl mx-auto">
-        <div className="w-24 h-24 rounded-2xl overflow-hidden border-2 border-[#00F0FF]/60 mb-7 shadow-[0_0_50px_rgba(0,240,255,0.28)]">
+      {/* Center Executive Brand Reveal */}
+      <div className="relative z-10 flex flex-col items-center justify-center px-6 text-center max-w-4xl mx-auto">
+        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border border-[#00F0FF]/60 mb-6 shadow-[0_0_50px_rgba(0,240,255,0.24)]">
           <img
             src={bwdEmblem}
             alt="BWD-XMD Cyber Emblem"
@@ -301,27 +302,62 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             className="w-full h-full object-cover"
           />
         </div>
-        <h1 className="font-display text-4xl sm:text-6xl font-bold tracking-tight text-white text-balance drop-shadow-[0_0_24px_rgba(0,240,255,0.35)]">
-          BWD-XMD
+
+        <p className="font-mono text-[11px] sm:text-xs uppercase tracking-[0.28em] text-[#00F0FF] mb-2">
+          Official Digital Ecosystem · Powered by George Bush
+        </p>
+        <h1 className="font-display text-4xl sm:text-6xl font-bold tracking-tight text-white text-balance">
+          BWD-XMD Platform
         </h1>
-        <p className="mt-3 font-display text-sm sm:text-lg tracking-[0.28em] text-[#00F0FF] font-semibold">
-          POWERED BY BUSH
+        <p className="mt-4 text-sm sm:text-base text-slate-200 max-w-2xl leading-relaxed">
+          Unified infrastructure for autonomous WhatsApp V2.0 bot operations, BUSH BRAIN multi-agent intelligence, global Free-to-Air live broadcast media, and instant Google or Email access control.
         </p>
-        <p className="mt-5 text-sm text-slate-200 max-w-md leading-relaxed">
-          Developer GEORGE BUSH · WhatsApp 0768832979 · Global Ad-Free Live TV, BUSH BRAIN AI &amp; V2.0 Bots
-        </p>
+
+        {/* 3 Core Architectural Pillars */}
+        <div className="mt-7 grid sm:grid-cols-3 gap-3 w-full text-left">
+          <div className="rounded-xl bg-[#090F22]/85 border border-white/10 px-4 py-3.5 backdrop-blur-md">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#00F0FF]">
+              <Cpu className="w-4 h-4 shrink-0" />
+              <span>BUSH BRAIN AI</span>
+            </div>
+            <p className="mt-1 text-xs text-slate-300">
+              12 specialized AI agents with instant document, code, and media workflows.
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#090F22]/85 border border-white/10 px-4 py-3.5 backdrop-blur-md">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#8B5CF6]">
+              <Bot className="w-4 h-4 shrink-0" />
+              <span>WhatsApp V2.0 Engine</span>
+            </div>
+            <p className="mt-1 text-xs text-slate-300">
+              550+ modular automation commands, QR &amp; pairing handshake, and live bridge.
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#090F22]/85 border border-white/10 px-4 py-3.5 backdrop-blur-md">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#EC4899]">
+              <Tv className="w-4 h-4 shrink-0" />
+              <span>Universal Live Media</span>
+            </div>
+            <p className="mt-1 text-xs text-slate-300">
+              Kenyan &amp; global FTA TV, 8 decoder lineups, YouTube live streams, and radio.
+            </p>
+          </div>
+        </div>
       </div>
 
-      {/* Bottom Progress Bar */}
-      <div className="relative z-10 px-6 pb-8 sm:px-10 max-w-xl w-full mx-auto space-y-2.5">
+      {/* Bottom Progress & Security Line */}
+      <div className="relative z-10 px-6 pb-8 sm:px-10 max-w-2xl w-full mx-auto space-y-2.5">
         <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
           <div
             className="h-full bg-gradient-to-r from-[#00F0FF] via-[#8B5CF6] to-[#EC4899] transition-[width] duration-75"
             style={{ width: `${progress}%` }}
           />
         </div>
-        <div className="flex items-center justify-between text-xs text-slate-300">
-          <span>&ldquo;Welcome to BWD-XMD site, powered by Bush.&rdquo;</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#00F0FF]" />
+            <span>Owner: GEORGE BUSH · bushgeorge477@gmail.com · +254 768 832 979</span>
+          </span>
           <span className="font-mono text-[#00F0FF] tabular-nums">
             {((5000 - (progress / 100) * 5000) / 1000).toFixed(1)}s
           </span>

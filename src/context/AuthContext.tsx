@@ -7,10 +7,34 @@ import {
   serverTimestamp,
   onSnapshot,
 } from 'firebase/firestore';
-import { auth, db, PRIMARY_ADMIN_EMAIL, signInWithGoogle, logOut } from '../lib/firebase.ts';
+import {
+  auth,
+  db,
+  PRIMARY_ADMIN_EMAIL,
+  signInWithGoogle,
+  signInWithEmail,
+  signUpWithEmail,
+  resetEmailPassword,
+  setMemoryAuthToken,
+  logOut,
+} from '../lib/firebase.ts';
 import { OperationType, handleFirestoreError } from '../lib/firestoreError.ts';
 
 export type UserRole = 'USER' | 'SUBSCRIBER' | 'ADMIN';
+export type LoginMenuTab = 'new_user' | 'returning' | 'admin' | 'owner';
+
+export interface SessionUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  emailVerified: boolean;
+  phoneNumber?: string | null;
+  isServerSession: true;
+  loginRole: 'owner' | 'admin' | 'user';
+  role: 'USER' | 'ADMIN';
+}
+
+export type ActiveAuthUser = User | SessionUser;
 
 export interface UserProfile {
   uid: string;
@@ -52,10 +76,31 @@ export interface SignInOnboardingOptions {
   referralCode?: string;
 }
 
+export interface EmailPasswordAuthOptions {
+  mode: 'register' | 'login';
+  email: string;
+  password: string;
+  displayName?: string;
+  phoneNumber?: string;
+  language?: 'en' | 'sw' | 'fr';
+  referralCode?: string;
+}
+
+export interface OwnerAdminAuthOptions {
+  loginRole: 'owner' | 'admin';
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  isBootstrap?: boolean;
+}
+
 interface AuthContextValue {
-  user: User | null;
+  user: ActiveAuthUser | null;
+  firebaseUser: User | null;
   profile: UserProfile | null;
   isAdmin: boolean;
+  isOwnerSession: boolean;
   isSubscriber: boolean;
   authReady: boolean;
   platformConfig: PlatformConfig;
@@ -65,14 +110,17 @@ interface AuthContextValue {
   accessTierLabel: 'Basic' | 'Pro' | 'Premium';
   hasPremiumAccess: boolean;
   loginMenuOpen: boolean;
-  loginMenuTab: 'new_user' | 'returning';
+  loginMenuTab: LoginMenuTab;
   isNewUserProfile: boolean;
-  openLoginMenu: (tab?: 'new_user' | 'returning') => void;
+  openLoginMenu: (tab?: LoginMenuTab) => void;
   closeLoginMenu: () => void;
   clearNewUserWelcome: () => void;
   activateFreeTrial: () => Promise<void>;
   signIn: () => Promise<void>;
   signInWithOptions: (options?: SignInOnboardingOptions) => Promise<void>;
+  signInWithEmailPassword: (options: EmailPasswordAuthOptions) => Promise<void>;
+  signInAsOwnerOrAdmin: (options: OwnerAdminAuthOptions) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
   switchAccount: () => Promise<void>;
   updateProfilePreferences: (prefs: { displayName?: string; language?: 'en' | 'sw' | 'fr' }) => Promise<void>;
   signOutUser: () => Promise<void>;
@@ -100,15 +148,18 @@ const DEFAULT_CONFIG: PlatformConfig = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [serverUser, setServerUser] = useState<SessionUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [tvTrial, setTvTrial] = useState<TvTrialRecord | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [platformConfig, setPlatformConfig] = useState<PlatformConfig>(DEFAULT_CONFIG);
   const [serverVerifiedPass, setServerVerifiedPass] = useState(false);
   const [loginMenuOpen, setLoginMenuOpen] = useState(false);
-  const [loginMenuTab, setLoginMenuTab] = useState<'new_user' | 'returning'>('new_user');
+  const [loginMenuTab, setLoginMenuTab] = useState<LoginMenuTab>('new_user');
   const [isNewUserProfile, setIsNewUserProfile] = useState(false);
+
+  const user: ActiveAuthUser | null = firebaseUser || serverUser;
 
   // Load public non-secret platform config
   useEffect(() => {
@@ -153,15 +204,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         trialUnsub = null;
       }
 
-      setUser(fbUser);
+      setFirebaseUser(fbUser);
       if (!fbUser) {
-        setProfile(null);
-        setTvTrial(null);
-        setServerVerifiedPass(false);
-        setIsNewUserProfile(false);
+        // Preserve active server-verified session if one exists
+        setServerUser((currentServer) => {
+          if (!currentServer) {
+            setProfile(null);
+            setTvTrial(null);
+            setServerVerifiedPass(false);
+            setIsNewUserProfile(false);
+          }
+          return currentServer;
+        });
         setAuthReady(true);
         return;
       }
+
+      // Firebase sign-in supersedes server session token
+      setMemoryAuthToken(null);
+      setServerUser(null);
 
       const userRef = doc(db, 'users', fbUser.uid);
       try {
@@ -183,7 +244,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const chosenLang = pendingLang || 'en';
           const payload: Record<string, unknown> = {
             uid: fbUser.uid,
-            email: fbUser.email || 'user@bwdxmd.co.ke',
+            email: fbUser.email || 'user@bwdoficialsite.com',
             displayName: chosenName.slice(0, 80),
             role: 'USER',
             subscriptionStatus: 'FREE',
@@ -258,9 +319,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const isAdmin = Boolean(
-    user &&
-      ((user.emailVerified && user.email === PRIMARY_ADMIN_EMAIL) ||
-        profile?.role === 'ADMIN'),
+    (firebaseUser &&
+      ((firebaseUser.emailVerified && firebaseUser.email === PRIMARY_ADMIN_EMAIL) ||
+        profile?.role === 'ADMIN')) ||
+      (serverUser && serverUser.role === 'ADMIN' && serverUser.email === PRIMARY_ADMIN_EMAIL),
+  );
+
+  const isOwnerSession = Boolean(
+    isAdmin &&
+      (serverUser?.loginRole === 'owner' ||
+        firebaseUser?.email === PRIMARY_ADMIN_EMAIL ||
+        serverUser?.email === PRIMARY_ADMIN_EMAIL),
   );
 
   const isSubscriber = Boolean(
@@ -285,7 +354,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ? 'Pro'
       : 'Basic';
 
-  const openLoginMenu = (tab: 'new_user' | 'returning' = 'new_user') => {
+  const openLoginMenu = (tab: LoginMenuTab = 'new_user') => {
     setLoginMenuTab(tab);
     setLoginMenuOpen(true);
   };
@@ -299,7 +368,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const activateFreeTrial = async () => {
-    if (!user) {
+    if (!firebaseUser) {
       await signInWithGoogle();
       return;
     }
@@ -311,9 +380,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const days = Math.min(7, Math.max(1, platformConfig.trialDays || 3));
     const expiresAtIso = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-    await setDoc(doc(db, 'tv_trials', user.uid), {
-      uid: user.uid,
-      email: user.email || 'user@bwdxmd.co.ke',
+    await setDoc(doc(db, 'tv_trials', firebaseUser.uid), {
+      uid: firebaseUser.uid,
+      email: firebaseUser.email || 'user@bwdoficialsite.com',
       status: 'ACTIVE',
       durationDays: days,
       startedAt: serverTimestamp(),
@@ -346,6 +415,174 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await signInWithGoogle();
   };
 
+  const signInWithEmailPassword = async (options: EmailPasswordAuthOptions) => {
+    const email = options.email.trim().toLowerCase();
+    if (!email || !options.password) {
+      throw new Error('Please enter both your email address and password.');
+    }
+
+    if (options.displayName?.trim()) {
+      localStorage.setItem(PENDING_NAME_KEY, options.displayName.trim().slice(0, 80));
+    }
+    if (options.language) {
+      localStorage.setItem(PENDING_LANG_KEY, options.language);
+    }
+    if (options.referralCode?.trim() && /^[a-zA-Z0-9_-]{4,24}$/.test(options.referralCode.trim())) {
+      localStorage.setItem('bwd_xmd_ref', options.referralCode.trim());
+    }
+
+    // Attempt native Firebase Email/Password authentication first
+    try {
+      if (options.mode === 'register') {
+        await signUpWithEmail(email, options.password, options.displayName);
+      } else {
+        await signInWithEmail(email, options.password);
+      }
+      return;
+    } catch (fbErr: unknown) {
+      const code =
+        typeof fbErr === 'object' && fbErr !== null && 'code' in fbErr
+          ? String((fbErr as { code?: unknown }).code || '')
+          : '';
+      // If Firebase Email/Password provider is not enabled yet in Firebase Console, seamlessly use server scrypt auth
+      if (
+        code !== 'auth/operation-not-allowed' &&
+        code !== 'auth/admin-restricted-operation'
+      ) {
+        throw fbErr;
+      }
+    }
+
+    const endpoint = options.mode === 'register' ? '/api/auth/register' : '/api/auth/login';
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        password: options.password,
+        displayName: options.displayName?.trim() || undefined,
+        phoneNumber: options.phoneNumber?.trim() || undefined,
+        language: options.language || 'en',
+        referralCode: options.referralCode?.trim() || undefined,
+      }),
+    });
+    const payload = (await res.json()) as {
+      error?: string;
+      token?: string;
+      user?: {
+        uid: string;
+        email: string;
+        displayName: string;
+        phoneNumber?: string;
+        role: 'USER' | 'ADMIN';
+        loginRole: 'owner' | 'admin' | 'user';
+        emailVerified: boolean;
+        language: 'en' | 'sw' | 'fr';
+        credits: number;
+        referralCode: string;
+      };
+    };
+
+    if (!res.ok || !payload.token || !payload.user) {
+      throw new Error(payload.error || 'Could not complete email sign-in.');
+    }
+
+    setMemoryAuthToken(payload.token);
+    const nextUser: SessionUser = {
+      uid: payload.user.uid,
+      email: payload.user.email,
+      displayName: payload.user.displayName,
+      phoneNumber: payload.user.phoneNumber || null,
+      emailVerified: payload.user.emailVerified,
+      isServerSession: true,
+      loginRole: payload.user.loginRole,
+      role: payload.user.role,
+    };
+    setServerUser(nextUser);
+    setProfile({
+      uid: payload.user.uid,
+      email: payload.user.email,
+      displayName: payload.user.displayName,
+      role: payload.user.role,
+      subscriptionStatus: 'FREE',
+      credits: payload.user.credits,
+      referralCode: payload.user.referralCode,
+      language: payload.user.language,
+    });
+    localStorage.setItem('bwd_xmd_lang', payload.user.language);
+    setIsNewUserProfile(options.mode === 'register');
+    setAuthReady(true);
+  };
+
+  const signInAsOwnerOrAdmin = async (options: OwnerAdminAuthOptions) => {
+    const endpoint = options.isBootstrap ? '/api/auth/admin-bootstrap' : '/api/auth/admin-login';
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        loginRole: options.loginRole,
+        name: options.name.trim(),
+        email: options.email.trim(),
+        phone: options.phone.trim(),
+        password: options.password,
+      }),
+    });
+    const payload = (await res.json()) as {
+      error?: string;
+      token?: string;
+      user?: {
+        uid: string;
+        email: string;
+        displayName: string;
+        phoneNumber?: string;
+        role: 'ADMIN';
+        loginRole: 'owner' | 'admin';
+        emailVerified: boolean;
+        language: 'en' | 'sw' | 'fr';
+        credits: number;
+        referralCode: string;
+      };
+    };
+
+    if (!res.ok || !payload.token || !payload.user) {
+      throw new Error(payload.error || 'Owner/Admin sign-in failed.');
+    }
+
+    if (firebaseUser) {
+      await logOut();
+    }
+
+    setMemoryAuthToken(payload.token);
+    const nextAdmin: SessionUser = {
+      uid: payload.user.uid,
+      email: payload.user.email,
+      displayName: payload.user.displayName,
+      phoneNumber: payload.user.phoneNumber || null,
+      emailVerified: true,
+      isServerSession: true,
+      loginRole: payload.user.loginRole,
+      role: 'ADMIN',
+    };
+    setServerUser(nextAdmin);
+    setProfile({
+      uid: payload.user.uid,
+      email: payload.user.email,
+      displayName: payload.user.displayName,
+      role: 'ADMIN',
+      subscriptionStatus: 'ACTIVE',
+      credits: payload.user.credits,
+      referralCode: payload.user.referralCode,
+      language: payload.user.language,
+    });
+    setServerVerifiedPass(true);
+    setIsNewUserProfile(false);
+    setAuthReady(true);
+  };
+
+  const sendPasswordReset = async (email: string) => {
+    await resetEmailPassword(email.trim());
+  };
+
   const signIn = async () => {
     await signInWithGoogle();
   };
@@ -357,21 +594,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user || !profile) return;
     const nextName = prefs.displayName?.trim() ? prefs.displayName.trim().slice(0, 80) : profile.displayName;
     const nextLang = prefs.language || profile.language || 'en';
-    await setDoc(
-      doc(db, 'users', user.uid),
-      {
+    if (firebaseUser) {
+      await setDoc(
+        doc(db, 'users', firebaseUser.uid),
+        {
+          ...profile,
+          displayName: nextName,
+          language: nextLang,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+    } else {
+      setProfile({
         ...profile,
         displayName: nextName,
         language: nextLang,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
+      });
+    }
     localStorage.setItem('bwd_xmd_lang', nextLang);
   };
 
   const signOutUser = async () => {
-    await logOut();
+    setMemoryAuthToken(null);
+    setServerUser(null);
+    setProfile(null);
+    if (firebaseUser) {
+      await logOut();
+    }
     setServerVerifiedPass(false);
     setIsNewUserProfile(false);
   };
@@ -386,8 +636,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         user,
+        firebaseUser,
         profile,
         isAdmin,
+        isOwnerSession,
         isSubscriber,
         authReady,
         platformConfig,
@@ -405,6 +657,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activateFreeTrial,
         signIn,
         signInWithOptions,
+        signInWithEmailPassword,
+        signInAsOwnerOrAdmin,
+        sendPasswordReset,
         switchAccount,
         updateProfilePreferences,
         signOutUser,

@@ -48,6 +48,13 @@ import {
   unlinkBotSession,
 } from './src/server/linkedUsersStore.ts';
 import { resolveInAppMedia, searchMultiSiteAudio, searchYouTubePublic } from './src/server/mediaAudioService.ts';
+import {
+  bootstrapAdminCredential,
+  getAdminAuthStatus,
+  loginAdminWithCredentials,
+  loginEmailUser,
+  registerEmailUser,
+} from './src/server/customAuthService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -170,6 +177,116 @@ async function startServer() {
         downloadCentre: 'operational',
         entertainmentDirectory: 'operational',
       },
+    });
+  });
+
+  // Email/Password & Owner/Admin Authentication Routes
+  const emailRegisterSchema = z.object({
+    email: z.string().email().max(254),
+    password: z.string().min(6).max(128),
+    displayName: z.string().max(80).optional(),
+    phoneNumber: z.string().max(24).optional(),
+    language: z.enum(['en', 'sw', 'fr']).optional(),
+    referralCode: z.string().max(24).optional(),
+  });
+
+  const emailLoginSchema = z.object({
+    email: z.string().email().max(254),
+    password: z.string().min(1).max(128),
+  });
+
+  const adminLoginSchema = z.object({
+    name: z.string().max(80).optional(),
+    email: z.string().email().max(254),
+    phone: z.string().max(24).optional(),
+    password: z.string().min(1).max(128),
+    loginRole: z.enum(['owner', 'admin']).optional(),
+  });
+
+  const adminBootstrapSchema = z.object({
+    name: z.string().min(2).max(80),
+    email: z.string().email().max(254),
+    phone: z.string().min(8).max(24),
+    password: z.string().min(6).max(128),
+    loginRole: z.enum(['owner', 'admin']).optional(),
+  });
+
+  app.get('/api/auth/admin-status', (_req, res) => {
+    res.json(getAdminAuthStatus());
+  });
+
+  app.post('/api/auth/admin-bootstrap', (req, res) => {
+    const parsed = adminBootstrapSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid Owner/Admin setup payload.' });
+      return;
+    }
+    try {
+      const result = bootstrapAdminCredential(parsed.data);
+      recordServerLog('info', 'auth', `Owner/Admin credential claimed for ${result.user.email}`);
+      res.json(result);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unable to claim Owner/Admin password.';
+      res.status(400).json({ error: message });
+    }
+  });
+
+  app.post('/api/auth/admin-login', (req, res) => {
+    const parsed = adminLoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid Owner/Admin login payload.' });
+      return;
+    }
+    try {
+      const result = loginAdminWithCredentials({
+        ...parsed.data,
+        clientKey: `${req.ip || 'unknown'}:${parsed.data.email.toLowerCase()}`,
+      });
+      recordServerLog('info', 'auth', `Owner/Admin signed in (${result.user.loginRole}): ${result.user.email}`);
+      res.json(result);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Owner/Admin verification failed.';
+      res.status(401).json({ error: message });
+    }
+  });
+
+  app.post('/api/auth/register', (req, res) => {
+    const parsed = emailRegisterSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid registration payload.' });
+      return;
+    }
+    try {
+      const result = registerEmailUser(parsed.data);
+      recordServerLog('info', 'auth', `Registered email user: ${result.user.email}`);
+      res.json(result);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Registration failed.';
+      res.status(400).json({ error: message });
+    }
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    const parsed = emailLoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid email login payload.' });
+      return;
+    }
+    try {
+      const result = loginEmailUser(parsed.data);
+      res.json(result);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Invalid email or password.';
+      res.status(401).json({ error: message });
+    }
+  });
+
+  app.get('/api/auth/me', requireAuth, (req: AuthRequest, res) => {
+    res.json({
+      uid: req.user!.uid,
+      email: req.user!.email || '',
+      displayName: req.user!.displayName || req.user!.name || 'Operator',
+      isAdmin: Boolean(req.isAdmin),
     });
   });
 

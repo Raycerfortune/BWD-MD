@@ -367,7 +367,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
-      allow create: if isVerifiedEmail() && isValidId(userId) && isOwner(userId)
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId)
         && isValidUser(incoming())
         && incoming().uid == userId
         && incoming().role == 'USER'
@@ -375,7 +375,7 @@ service cloud.firestore {
         && incoming().credits == 20
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedEmail() && isValidId(userId) && isValidUser(incoming()) && (
+      allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (
         isAdmin() ||
         (
           isOwner(userId)

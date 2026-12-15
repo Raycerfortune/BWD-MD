@@ -63,27 +63,27 @@ interface HomeViewProps {
 
 const COPY = {
   en: {
-    welcome: 'Welcome to BWD-XMD Official Site',
-    headline: 'BUSH BRAIN AI. BWD-XMD V2.0. Live TV, Cinema & Audio.',
-    sub: 'Run BUSH BRAIN with 12 specialized AI agents, command BWD-XMD V2.0 WhatsApp bots with 550+ emoji commands, stream Live TV, Cinejoy cinema & worldwide Audio/Music inside the app, and manage social targets.',
-    searchPlaceholder: 'Search bots, BUSH BRAIN agents, TV channels, or music...',
-    payCta: 'Explore Basic · Pro · Premium',
+    welcome: 'www.bwdoficialsite.com · Enterprise Digital Ecosystem',
+    headline: 'Autonomous AI Intelligence, WhatsApp V2.0 & Global Live Media.',
+    sub: 'Built by George Bush: deploy BUSH BRAIN with 12 specialized AI agents, operate BWD-XMD V2.0 WhatsApp automation across 550+ commands, stream Kenyan & global Free-to-Air television across 8 decoder lineups, and manage access seamlessly with Google or Email sign-in.',
+    searchPlaceholder: 'Search bots, BUSH BRAIN agents, TV channels, or decoders...',
+    payCta: 'Plans & Access Tiers',
     activeAccess: 'Pro Access Active',
   },
   sw: {
-    welcome: 'Karibu BWD-XMD Official Site',
-    headline: 'BUSH BRAIN AI. BWD-XMD V2.0. TV, Sinema na Redio.',
-    sub: 'Tumia BUSH BRAIN na maajenti 12 maalum, amuru boti za WhatsApp zenye amri 550+, tazama TV ya moja kwa moja, Cinejoy na redio za muziki ndani ya app.',
-    searchPlaceholder: 'Tafuta boti, maajenti, chaneli, au muziki...',
-    payCta: 'Tazama Basic · Pro · Premium',
+    welcome: 'www.bwdoficialsite.com · Mfumo Rasmi wa Kidijitali',
+    headline: 'Akili Bandia, BWD-XMD V2.0 WhatsApp na TV ya Moja kwa Moja.',
+    sub: 'Imeundwa na George Bush: tumia BUSH BRAIN na maajenti 12, endesha amri 550+ za WhatsApp V2.0, tazama TV ya bure kutoka Kenya na duniani, na ingia kwa urahisi kupitia Google au Barua Pepe.',
+    searchPlaceholder: 'Tafuta boti, maajenti, chaneli za TV, au dekoda...',
+    payCta: 'Mipango na Ufikiaji',
     activeAccess: 'Ufikiaji wa Pro Umewezeshwa',
   },
   fr: {
-    welcome: 'Bienvenue sur BWD-XMD Official Site',
-    headline: 'BUSH BRAIN IA. BWD-XMD V2.0. TV, Cinéma & Audio.',
-    sub: 'Utilisez BUSH BRAIN et ses 12 agents spécialisés, pilotez vos bots WhatsApp V2.0 (550+ commandes), regardez la TV, le cinéma et écoutez la radio directement dans l’application.',
-    searchPlaceholder: 'Rechercher des bots, agents, chaînes TV ou audio...',
-    payCta: 'Voir Basic · Pro · Premium',
+    welcome: 'www.bwdoficialsite.com · Écosystème Numérique Officiel',
+    headline: 'Intelligence IA, Automatisation WhatsApp V2.0 & Médias en Direct.',
+    sub: 'Conçu par George Bush : déployez BUSH BRAIN et ses 12 agents spécialisés, pilotez BWD-XMD V2.0 sur WhatsApp (550+ commandes), regardez la télévision en direct et connectez-vous via Google ou E-mail.',
+    searchPlaceholder: 'Rechercher bots, agents IA, chaînes TV ou décodeurs...',
+    payCta: 'Offres & Niveaux d’Accès',
     activeAccess: 'Accès Pro Actif',
   },
 };
@@ -204,13 +204,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </button>
 
                 {!user && (
-                  <button
-                    type="button"
-                    onClick={() => openLoginMenu('new_user')}
-                    className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/5 border border-[#00F0FF]/30 text-sm font-medium text-slate-100 hover:bg-[#00F0FF]/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    New User Login Menu
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openLoginMenu('new_user')}
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/5 border border-[#00F0FF]/35 text-sm font-medium text-slate-100 hover:bg-[#00F0FF]/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Sign In / Register
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openLoginMenu('owner')}
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#040711]/80 border border-[#8B5CF6]/40 text-sm font-medium text-slate-200 hover:border-[#00F0FF]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-[#00F0FF]" />
+                      Owner / Admin
+                    </button>
+                  </>
                 )}
               </div>
             </div>

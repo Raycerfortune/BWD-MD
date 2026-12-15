@@ -71,7 +71,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   agents,
   channels,
 }) => {
-  const { user, isAdmin, platformConfig, signIn } = useAuth();
+  const { user, firebaseUser, isAdmin, platformConfig, openLoginMenu } = useAuth();
   const [tab, setTab] = useState<AdminTab>(mode === 'developer' ? 'developer' : 'analytics');
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [paymentsList, setPaymentsList] = useState<
@@ -169,21 +169,23 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   useEffect(() => {
     if (!isAdmin) return;
     const loadAdminData = async () => {
-      try {
-        const [uSnap, pSnap, aSnap, iSnap, tSnap] = await Promise.all([
-          getDocs(query(collection(db, 'users'), limit(100))),
-          getDocs(query(collection(db, 'payment_records'), orderBy('createdAt', 'desc'), limit(50))),
-          getDocs(query(collection(db, 'audit_logs'), orderBy('createdAt', 'desc'), limit(40))),
-          getDocs(query(collection(db, 'integrations'), limit(30))),
-          getDocs(query(collection(db, 'tv_trials'), limit(50))),
-        ]);
-        setUsersList(uSnap.docs.map((d) => d.data() as UserProfile));
-        setPaymentsList(pSnap.docs.map((d) => d.data() as (typeof paymentsList)[number]));
-        setAuditLogs(aSnap.docs.map((d) => d.data() as (typeof auditLogs)[number]));
-        setIntegrations(iSnap.docs.map((d) => d.data() as (typeof integrations)[number]));
-        setTrialsList(tSnap.docs.map((d) => d.data() as TvTrialRecord));
-      } catch (err) {
-        console.error('Admin data load error:', err);
+      if (firebaseUser) {
+        try {
+          const [uSnap, pSnap, aSnap, iSnap, tSnap] = await Promise.all([
+            getDocs(query(collection(db, 'users'), limit(100))),
+            getDocs(query(collection(db, 'payment_records'), orderBy('createdAt', 'desc'), limit(50))),
+            getDocs(query(collection(db, 'audit_logs'), orderBy('createdAt', 'desc'), limit(40))),
+            getDocs(query(collection(db, 'integrations'), limit(30))),
+            getDocs(query(collection(db, 'tv_trials'), limit(50))),
+          ]);
+          setUsersList(uSnap.docs.map((d) => d.data() as UserProfile));
+          setPaymentsList(pSnap.docs.map((d) => d.data() as (typeof paymentsList)[number]));
+          setAuditLogs(aSnap.docs.map((d) => d.data() as (typeof auditLogs)[number]));
+          setIntegrations(iSnap.docs.map((d) => d.data() as (typeof integrations)[number]));
+          setTrialsList(tSnap.docs.map((d) => d.data() as TvTrialRecord));
+        } catch (err) {
+          console.error('Admin data load error:', err);
+        }
       }
 
       try {
@@ -198,22 +200,22 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       await loadServerLogs();
     };
     void loadAdminData();
-  }, [isAdmin]);
+  }, [isAdmin, firebaseUser]);
 
   if (!user) {
     return (
       <div className="rounded-2xl border border-white/10 bg-[#0B1222]/90 p-10 text-center space-y-4">
         <Shield className="w-10 h-10 text-cyan-400 mx-auto" />
-        <h1 className="font-display text-2xl font-bold text-white">Administrator Access Required</h1>
+        <h1 className="font-display text-2xl font-bold text-white">Owner &amp; Administrator Access</h1>
         <p className="text-sm text-slate-300 max-w-md mx-auto">
-          Sign in with your verified administrator Google account ({PRIMARY_ADMIN_EMAIL}) to open the BWD-XMD Control Panel.
+          Sign in via Owner / Admin credentials ({PRIMARY_ADMIN_EMAIL}) or verified Google Account to open the BWD-XMD Control Panel.
         </p>
         <button
           type="button"
-          onClick={() => void signIn()}
+          onClick={() => openLoginMenu('owner')}
           className="px-5 py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-semibold text-sm hover:bg-cyan-400 cursor-pointer"
         >
-          Sign In with Google
+          Open Owner / Admin Login
         </button>
       </div>
     );
