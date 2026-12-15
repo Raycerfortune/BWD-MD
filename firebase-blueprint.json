@@ -1,0 +1,460 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Explicitly granted platform administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered user account, subscription state, and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["USER", "SUBSCRIBER", "ADMIN"] },
+        "subscriptionStatus": { "type": "string", "enum": ["FREE", "ACTIVE", "EXPIRED"] },
+        "credits": { "type": "integer" },
+        "referralCode": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referredBy": { "type": "string", "maxLength": 24 },
+        "language": { "type": "string", "enum": ["en", "sw", "fr"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "subscriptionStatus", "credits", "referralCode", "language", "createdAt", "updatedAt"]
+    },
+    "WhatsappBot": {
+      "title": "WhatsappBot",
+      "description": "Registered external or API-integrated WhatsApp bot entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 500 },
+        "logoUrl": { "type": "string", "maxLength": 512 },
+        "accessUrl": { "type": "string", "minLength": 8, "maxLength": 512 },
+        "apiEndpoint": { "type": "string", "maxLength": 512 },
+        "integrationType": { "type": "string", "enum": ["google_ai_studio_app", "whatsapp_cloud_api", "webhook_bridge", "external_web"] },
+        "connectionStatus": { "type": "string", "enum": ["verified", "reachable", "untested", "unreachable"] },
+        "isActive": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["public", "subscribers", "admin"] },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "accessUrl", "integrationType", "connectionStatus", "isActive", "visibility", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "BotCommandConfig": {
+      "title": "BotCommandConfig",
+      "description": "Admin-managed command override for BWD-XMD V2.0 WhatsApp Bot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 400 },
+        "permission": { "type": "string", "enum": ["public", "subscribers", "admin"] },
+        "isEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "description", "permission", "isEnabled", "updatedBy", "updatedAt"]
+    },
+    "AiAgent": {
+      "title": "AiAgent",
+      "description": "Specialized BUSH BRAIN AI agent configuration in the marketplace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 500 },
+        "iconKey": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 40 },
+        "systemPrompt": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "model": { "type": "string", "maxLength": 64 },
+        "tierRequired": { "type": "string", "enum": ["FREE", "SUBSCRIBER", "ADMIN"] },
+        "dailyLimit": { "type": "integer" },
+        "isAvailable": { "type": "boolean" },
+        "isCustom": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "iconKey", "category", "systemPrompt", "model", "tierRequired", "dailyLimit", "isAvailable", "isCustom", "createdAt", "updatedAt"]
+    },
+    "AiConversation": {
+      "title": "AiConversation",
+      "description": "User BUSH BRAIN AI assistant conversation thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "model": { "type": "string", "maxLength": 64 },
+        "messageCount": { "type": "integer" },
+        "lastMessage": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "title", "agentId", "model", "messageCount", "lastMessage", "createdAt", "updatedAt"]
+    },
+    "AiMessage": {
+      "title": "AiMessage",
+      "description": "Individual message inside a BUSH BRAIN AI conversation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 16000 },
+        "model": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "role", "content", "model", "createdAt"]
+    },
+    "ChannelListing": {
+      "title": "ChannelListing",
+      "description": "Verified free worldwide TV channel, public-domain film, or authorized provider portal (DStv, Zuku, StarTimes).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["kenyan", "african", "international", "news", "sports", "educational", "education", "entertainment", "movies", "livestreams", "official_partner", "music", "kids", "documentary", "religious", "lifestyle", "business", "weather"] },
+        "provider": { "type": "string", "enum": ["free_tv", "international", "dstv", "zuku", "startimes", "partner"] },
+        "region": { "type": "string", "enum": ["kenya", "east_africa", "africa", "europe", "asia", "north_america", "south_america", "middle_east", "international"] },
+        "accessTier": { "type": "string", "enum": ["free", "basic", "trial_eligible", "premium"] },
+        "playbackMode": { "type": "string", "enum": ["embedded_video", "embedded_youtube", "official_portal"] },
+        "country": { "type": "string", "maxLength": 60 },
+        "language": { "type": "string", "maxLength": 40 },
+        "streamType": { "type": "string", "enum": ["official_portal", "public_domain_video", "youtube_official", "hls_verified", "mp4_verified", "drm_provider_portal"] },
+        "officialUrl": { "type": "string", "minLength": 8, "maxLength": 512 },
+        "embedUrl": { "type": "string", "maxLength": 512 },
+        "streamUrl": { "type": "string", "maxLength": 512 },
+        "logoUrl": { "type": "string", "maxLength": 512 },
+        "currentProgram": { "type": "string", "maxLength": 120 },
+        "checkStatus": { "type": "string", "enum": ["live", "portal_only", "offline", "untested"] },
+        "lastCheckedAt": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 400 },
+        "isLive": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "country", "language", "streamType", "officialUrl", "description", "isLive", "isActive", "createdAt", "updatedAt"]
+    },
+    "TvTrial": {
+      "title": "TvTrial",
+      "description": "Free 3-day premium trial claim record, strictly one per verified account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "status": { "type": "string", "enum": ["ACTIVE", "EXPIRED", "REVOKED"] },
+        "durationDays": { "type": "integer" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "expiresAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "status", "durationDays", "startedAt", "expiresAtIso", "createdAt", "updatedAt"]
+    },
+    "SubscriptionPlan": {
+      "title": "SubscriptionPlan",
+      "description": "Configurable BWD-XMD subscription tier (FREE, BASIC, TV PREMIUM, ALL ACCESS).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["free", "basic", "tv_premium", "all_access"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "priceKes": { "type": "integer" },
+        "billingPeriod": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 300 },
+        "isActive": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "priceKes", "billingPeriod", "description", "isActive", "updatedBy", "updatedAt"]
+    },
+    "EntertainmentActivity": {
+      "title": "EntertainmentActivity",
+      "description": "User favorite or recently watched entertainment item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 40 },
+        "kind": { "type": "string", "enum": ["favorite", "recent"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "channelId", "title", "category", "kind", "createdAt"]
+    },
+    "DownloadRecord": {
+      "title": "DownloadRecord",
+      "description": "User download centre history item for authorized media.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceUrl": { "type": "string", "minLength": 8, "maxLength": 512 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "format": { "type": "string", "maxLength": 24 },
+        "fileSizeLabel": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["completed", "verified", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "sourceUrl", "title", "format", "fileSizeLabel", "status", "createdAt"]
+    },
+    "SocialCampaign": {
+      "title": "SocialCampaign",
+      "description": "Compliant social media marketing campaign brief.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "platform": { "type": "string", "enum": ["instagram", "facebook", "tiktok", "youtube", "x", "threads"] },
+        "handleOrUrl": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "objective": { "type": "string", "enum": ["reach", "video_views", "engagement", "authentic_followers", "profile_visits", "post_promotion", "analytics"] },
+        "metricType": { "type": "string", "enum": ["followers", "likes", "views", "comments"] },
+        "targetCount": { "type": "integer" },
+        "currentCount": { "type": "integer" },
+        "targetAudience": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "durationDays": { "type": "integer" },
+        "budgetKes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "pending_oauth", "active", "paused", "completed"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "platform", "handleOrUrl", "objective", "targetAudience", "durationDays", "budgetKes", "status", "createdAt", "updatedAt"]
+    },
+    "WhatsappLinkedUser": {
+      "title": "WhatsappLinkedUser",
+      "description": "Linked WhatsApp bot session authorization record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phoneNumber": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "linkedMethod": { "type": "string", "enum": ["pairing_code", "qr_code", "web_session"] },
+        "isLinked": { "type": "boolean" },
+        "linkedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "phoneNumber", "linkedMethod", "isLinked", "linkedAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "M-Pesa STK Push transaction tracking record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phoneMasked": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "amountKes": { "type": "integer" },
+        "planType": { "type": "string", "enum": ["one_time_pass", "monthly_subscription", "basic", "tv_premium", "all_access"] },
+        "checkoutRequestId": { "type": "string", "maxLength": 128 },
+        "mpesaReceipt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["PENDING", "VERIFIED", "FAILED"] },
+        "providerMessage": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "phoneMasked", "amountKes", "planType", "checkoutRequestId", "status", "providerMessage", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Official platform announcement published by administrators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 4, "maxLength": 1200 },
+        "priority": { "type": "string", "enum": ["normal", "important", "maintenance"] },
+        "isPublished": { "type": "boolean" },
+        "authorEmail": { "type": "string", "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "body", "priority", "isPublished", "authorEmail", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support request from a registered user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "category": { "type": "string", "enum": ["billing", "bots", "ai", "streaming", "account", "other"] },
+        "status": { "type": "string", "enum": ["OPEN", "IN_REVIEW", "RESOLVED"] },
+        "adminReply": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "subject", "message", "category", "status", "createdAt", "updatedAt"]
+    },
+    "FeedbackItem": {
+      "title": "FeedbackItem",
+      "description": "User feedback submission.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rating": { "type": "integer" },
+        "category": { "type": "string", "maxLength": 40 },
+        "comment": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "rating", "category", "comment", "createdAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Publicly readable non-secret platform settings controlled by admin.",
+      "type": "object",
+      "properties": {
+        "accessFeeKes": { "type": "integer" },
+        "tvPremiumFeeKes": { "type": "integer" },
+        "allAccessFeeKes": { "type": "integer" },
+        "trialEnabled": { "type": "boolean" },
+        "trialDays": { "type": "integer" },
+        "billingMode": { "type": "string", "enum": ["one_time_pass", "monthly_subscription"] },
+        "defaultAiName": { "type": "string", "maxLength": 40 },
+        "defaultAiProvider": { "type": "string", "maxLength": 40 },
+        "defaultAiModel": { "type": "string", "maxLength": 64 },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 300 },
+        "updatedBy": { "type": "string", "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["accessFeeKes", "billingMode", "defaultAiProvider", "defaultAiModel", "maintenanceMode", "maintenanceMessage", "updatedBy", "updatedAt"]
+    },
+    "IntegrationMeta": {
+      "title": "IntegrationMeta",
+      "description": "Admin-only external integration metadata (no secrets).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["ai_provider", "whatsapp", "mpesa", "streaming", "social", "webhook", "google_ai_studio"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "endpointUrl": { "type": "string", "maxLength": 512 },
+        "authMode": { "type": "string", "maxLength": 60 },
+        "isConfigured": { "type": "boolean" },
+        "lastTestStatus": { "type": "string", "enum": ["untested", "healthy", "missing_env", "error"] },
+        "lastTestMessage": { "type": "string", "maxLength": 300 },
+        "updatedBy": { "type": "string", "maxLength": 254 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "category", "name", "endpointUrl", "authMode", "isConfigured", "lastTestStatus", "lastTestMessage", "updatedBy", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and admin activity log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "target": { "type": "string", "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorEmail", "action", "target", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Administrator registry."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User accounts and subscription states."
+    },
+    "/whatsapp_bots/{botId}": {
+      "schema": { "$ref": "#/entities/WhatsappBot" },
+      "description": "WhatsApp bot integration registry."
+    },
+    "/commands/{commandId}": {
+      "schema": { "$ref": "#/entities/BotCommandConfig" },
+      "description": "Admin-managed BWD-XMD V2.0 bot command overrides."
+    },
+    "/ai_agents/{agentId}": {
+      "schema": { "$ref": "#/entities/AiAgent" },
+      "description": "Specialized BUSH BRAIN AI agents catalogue."
+    },
+    "/ai_conversations/{convId}": {
+      "schema": { "$ref": "#/entities/AiConversation" },
+      "description": "BUSH BRAIN AI assistant conversation threads."
+    },
+    "/ai_conversations/{convId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/AiMessage" },
+      "description": "Messages inside an AI conversation."
+    },
+    "/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/ChannelListing" },
+      "description": "Free worldwide TV, public-domain movies, and authorized provider listings."
+    },
+    "/tv_trials/{userId}": {
+      "schema": { "$ref": "#/entities/TvTrial" },
+      "description": "Free 3-day premium trial claims (one per verified user)."
+    },
+    "/subscription_plans/{planId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPlan" },
+      "description": "Admin-configurable subscription pricing tiers."
+    },
+    "/entertainment_activity/{activityId}": {
+      "schema": { "$ref": "#/entities/EntertainmentActivity" },
+      "description": "User favorites and recently watched entertainment items."
+    },
+    "/downloads/{downloadId}": {
+      "schema": { "$ref": "#/entities/DownloadRecord" },
+      "description": "Authorized media download history per user."
+    },
+    "/social_campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/SocialCampaign" },
+      "description": "Social media campaign briefs."
+    },
+    "/whatsapp_linked_users/{userId}": {
+      "schema": { "$ref": "#/entities/WhatsappLinkedUser" },
+      "description": "Linked WhatsApp bot session records."
+    },
+    "/payment_records/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "M-Pesa payment requests and verified receipts."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Platform announcements."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer support tickets."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackItem" },
+      "description": "User feedback submissions."
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Non-secret platform settings."
+    },
+    "/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/IntegrationMeta" },
+      "description": "Admin-only external integration configuration metadata."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit log entries."
+    }
+  }
+}

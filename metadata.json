@@ -1,0 +1,6 @@
+{
+  "name": "BWD-XMD Official Site",
+  "description": "BWD-XMD Official Site powered by Bush — featuring BUSH BRAIN AI & 12 specialized agents, BWD-XMD V2.0 WhatsApp Bot & /bot portal, 50+ Commands, Universal Live TV Centre with 3-Day Trial, Download Centre, and M-Pesa plans.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

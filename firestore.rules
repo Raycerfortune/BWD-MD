@@ -1,0 +1,644 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'bushgeorge477@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUrl(url) {
+      return url is string && url.size() >= 8 && url.size() <= 512 && url.matches('^https?://.*$');
+    }
+
+    function isValidOptionalUrl(url) {
+      return url is string && url.size() <= 512 && (url == '' || url.matches('^https?://.*$') || url.matches('^/.*$'));
+    }
+
+    // Entity validation blueprints
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'subscriptionStatus', 'credits', 'referralCode', 'language', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'subscriptionStatus', 'credits', 'referralCode', 'referredBy', 'language', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in ['USER', 'SUBSCRIBER', 'ADMIN']
+        && data.subscriptionStatus in ['FREE', 'ACTIVE', 'EXPIRED']
+        && data.credits is int && data.credits >= 0 && data.credits <= 1000000
+        && data.referralCode is string && data.referralCode.size() >= 4 && data.referralCode.size() <= 24 && data.referralCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && (!('referredBy' in data) || (data.referredBy is string && data.referredBy.size() <= 24))
+        && data.language in ['en', 'sw', 'fr']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhatsappBot(data) {
+      return data.keys().hasAll(['id', 'name', 'description', 'accessUrl', 'integrationType', 'connectionStatus', 'isActive', 'visibility', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'logoUrl', 'accessUrl', 'apiEndpoint', 'integrationType', 'connectionStatus', 'isActive', 'visibility', 'ownerUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.description is string && data.description.size() >= 4 && data.description.size() <= 500
+        && (!('logoUrl' in data) || isValidOptionalUrl(data.logoUrl))
+        && isValidUrl(data.accessUrl)
+        && (!('apiEndpoint' in data) || (data.apiEndpoint is string && data.apiEndpoint.size() <= 512))
+        && data.integrationType in ['google_ai_studio_app', 'whatsapp_cloud_api', 'webhook_bridge', 'external_web']
+        && data.connectionStatus in ['verified', 'reachable', 'untested', 'unreachable']
+        && data.isActive is bool
+        && data.visibility in ['public', 'subscribers', 'admin']
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommandConfig(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'description', 'permission', 'isEnabled', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'category', 'description', 'permission', 'isEnabled', 'updatedBy', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 64
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 48
+        && data.description is string && data.description.size() >= 4 && data.description.size() <= 400
+        && data.permission in ['public', 'subscribers', 'admin']
+        && data.isEnabled is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiAgent(data) {
+      return data.keys().hasAll(['id', 'name', 'description', 'iconKey', 'category', 'systemPrompt', 'model', 'tierRequired', 'dailyLimit', 'isAvailable', 'isCustom', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'iconKey', 'category', 'systemPrompt', 'model', 'tierRequired', 'dailyLimit', 'isAvailable', 'isCustom', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.description is string && data.description.size() >= 4 && data.description.size() <= 500
+        && data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.systemPrompt is string && data.systemPrompt.size() >= 10 && data.systemPrompt.size() <= 2000
+        && data.model is string && data.model.size() >= 2 && data.model.size() <= 64
+        && data.tierRequired in ['FREE', 'SUBSCRIBER', 'ADMIN']
+        && data.dailyLimit is int && data.dailyLimit >= 0 && data.dailyLimit <= 10000
+        && data.isAvailable is bool
+        && data.isCustom is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiConversation(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'title', 'agentId', 'model', 'messageCount', 'lastMessage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'title', 'agentId', 'model', 'messageCount', 'lastMessage', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.agentId is string && data.agentId.size() >= 1 && data.agentId.size() <= 128
+        && data.model is string && data.model.size() >= 2 && data.model.size() <= 64
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 5000
+        && data.lastMessage is string && data.lastMessage.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiMessage(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'role', 'content', 'model', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'role', 'content', 'model', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 16000
+        && data.model is string && data.model.size() >= 2 && data.model.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChannel(data) {
+      return data.keys().hasAll(['id', 'title', 'category', 'country', 'language', 'streamType', 'officialUrl', 'description', 'isLive', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'category', 'provider', 'region', 'accessTier', 'playbackMode', 'country', 'language', 'streamType', 'officialUrl', 'embedUrl', 'streamUrl', 'logoUrl', 'currentProgram', 'checkStatus', 'lastCheckedAt', 'description', 'isLive', 'isActive', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.category in ['kenyan', 'african', 'international', 'news', 'sports', 'educational', 'education', 'entertainment', 'movies', 'livestreams', 'official_partner', 'music', 'kids', 'documentary', 'religious', 'lifestyle', 'business', 'weather']
+        && (!('provider' in data) || data.provider in ['free_tv', 'international', 'dstv', 'zuku', 'startimes', 'partner'])
+        && (!('region' in data) || data.region in ['kenya', 'east_africa', 'africa', 'europe', 'asia', 'north_america', 'south_america', 'middle_east', 'international'])
+        && (!('accessTier' in data) || data.accessTier in ['free', 'basic', 'trial_eligible', 'premium'])
+        && (!('playbackMode' in data) || data.playbackMode in ['embedded_video', 'embedded_youtube', 'official_portal'])
+        && data.country is string && data.country.size() >= 2 && data.country.size() <= 60
+        && data.language is string && data.language.size() >= 2 && data.language.size() <= 40
+        && data.streamType in ['official_portal', 'public_domain_video', 'youtube_official', 'hls_verified', 'mp4_verified', 'drm_provider_portal']
+        && isValidUrl(data.officialUrl)
+        && (!('embedUrl' in data) || isValidOptionalUrl(data.embedUrl))
+        && (!('streamUrl' in data) || isValidOptionalUrl(data.streamUrl))
+        && (!('logoUrl' in data) || isValidOptionalUrl(data.logoUrl))
+        && (!('currentProgram' in data) || (data.currentProgram is string && data.currentProgram.size() <= 120))
+        && (!('checkStatus' in data) || data.checkStatus in ['live', 'portal_only', 'offline', 'untested'])
+        && (!('lastCheckedAt' in data) || (data.lastCheckedAt is string && data.lastCheckedAt.size() <= 40))
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 400
+        && data.isLive is bool
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTvTrial(data) {
+      return data.keys().hasAll(['uid', 'email', 'status', 'durationDays', 'startedAt', 'expiresAtIso', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'status', 'durationDays', 'startedAt', 'expiresAtIso', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.status in ['ACTIVE', 'EXPIRED', 'REVOKED']
+        && data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 30
+        && data.startedAt is timestamp
+        && data.expiresAtIso is string && data.expiresAtIso.size() >= 10 && data.expiresAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubscriptionPlan(data) {
+      return data.keys().hasAll(['id', 'name', 'priceKes', 'billingPeriod', 'description', 'isActive', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'priceKes', 'billingPeriod', 'description', 'isActive', 'updatedBy', 'updatedAt'])
+        && data.id in ['free', 'basic', 'tv_premium', 'all_access']
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && data.priceKes is int && data.priceKes >= 0 && data.priceKes <= 100000
+        && data.billingPeriod is string && data.billingPeriod.size() >= 2 && data.billingPeriod.size() <= 40
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 300
+        && data.isActive is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEntertainmentActivity(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'channelId', 'title', 'category', 'kind', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'channelId', 'title', 'category', 'kind', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidId(data.channelId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.kind in ['favorite', 'recent']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDownloadRecord(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'sourceUrl', 'title', 'format', 'fileSizeLabel', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'sourceUrl', 'title', 'format', 'fileSizeLabel', 'status', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && isValidUrl(data.sourceUrl)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.format is string && data.format.size() >= 1 && data.format.size() <= 24
+        && data.fileSizeLabel is string && data.fileSizeLabel.size() >= 1 && data.fileSizeLabel.size() <= 32
+        && data.status in ['completed', 'verified', 'failed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSocialCampaign(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'platform', 'handleOrUrl', 'objective', 'targetAudience', 'durationDays', 'budgetKes', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'platform', 'handleOrUrl', 'objective', 'metricType', 'targetCount', 'currentCount', 'targetAudience', 'durationDays', 'budgetKes', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.platform in ['instagram', 'facebook', 'tiktok', 'youtube', 'x', 'threads']
+        && data.handleOrUrl is string && data.handleOrUrl.size() >= 2 && data.handleOrUrl.size() <= 200
+        && data.objective in ['reach', 'video_views', 'engagement', 'authentic_followers', 'profile_visits', 'post_promotion', 'analytics']
+        && (!('metricType' in data) || data.metricType in ['followers', 'likes', 'views', 'comments'])
+        && (!('targetCount' in data) || (data.targetCount is int && data.targetCount >= 0 && data.targetCount <= 100000000))
+        && (!('currentCount' in data) || (data.currentCount is int && data.currentCount >= 0 && data.currentCount <= 100000000))
+        && data.targetAudience is string && data.targetAudience.size() >= 3 && data.targetAudience.size() <= 300
+        && data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 365
+        && data.budgetKes is int && data.budgetKes >= 0 && data.budgetKes <= 10000000
+        && data.status in ['draft', 'pending_oauth', 'active', 'paused', 'completed']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhatsappLinkedUser(data) {
+      return data.keys().hasAll(['uid', 'phoneNumber', 'linkedMethod', 'isLinked', 'linkedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'phoneNumber', 'linkedMethod', 'isLinked', 'linkedAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.phoneNumber is string && data.phoneNumber.size() >= 4 && data.phoneNumber.size() <= 24
+        && data.linkedMethod in ['pairing_code', 'qr_code', 'web_session']
+        && data.isLinked is bool
+        && data.linkedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'phoneMasked', 'amountKes', 'planType', 'checkoutRequestId', 'status', 'providerMessage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'phoneMasked', 'amountKes', 'planType', 'checkoutRequestId', 'mpesaReceipt', 'status', 'providerMessage', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.phoneMasked is string && data.phoneMasked.size() >= 6 && data.phoneMasked.size() <= 24
+        && data.amountKes is int && data.amountKes >= 1 && data.amountKes <= 500000
+        && data.planType in ['one_time_pass', 'monthly_subscription', 'basic', 'tv_premium', 'all_access']
+        && data.checkoutRequestId is string && data.checkoutRequestId.size() <= 128
+        && (!('mpesaReceipt' in data) || (data.mpesaReceipt is string && data.mpesaReceipt.size() <= 64))
+        && data.status in ['PENDING', 'VERIFIED', 'FAILED']
+        && data.providerMessage is string && data.providerMessage.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['id', 'title', 'body', 'priority', 'isPublished', 'authorEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'body', 'priority', 'isPublished', 'authorEmail', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.body is string && data.body.size() >= 4 && data.body.size() <= 1200
+        && data.priority in ['normal', 'important', 'maintenance']
+        && data.isPublished is bool
+        && data.authorEmail is string && data.authorEmail.size() >= 3 && data.authorEmail.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'subject', 'message', 'category', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'subject', 'message', 'category', 'status', 'adminReply', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 140
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 2000
+        && data.category in ['billing', 'bots', 'ai', 'streaming', 'account', 'other']
+        && data.status in ['OPEN', 'IN_REVIEW', 'RESOLVED']
+        && (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'rating', 'category', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'rating', 'category', 'comment', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 40
+        && data.comment is string && data.comment.size() >= 3 && data.comment.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.keys().hasAll(['accessFeeKes', 'billingMode', 'defaultAiProvider', 'defaultAiModel', 'maintenanceMode', 'maintenanceMessage', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['accessFeeKes', 'tvPremiumFeeKes', 'allAccessFeeKes', 'trialEnabled', 'trialDays', 'billingMode', 'defaultAiName', 'defaultAiProvider', 'defaultAiModel', 'maintenanceMode', 'maintenanceMessage', 'updatedBy', 'updatedAt'])
+        && data.accessFeeKes is int && data.accessFeeKes >= 1 && data.accessFeeKes <= 100000
+        && (!('tvPremiumFeeKes' in data) || (data.tvPremiumFeeKes is int && data.tvPremiumFeeKes >= 1 && data.tvPremiumFeeKes <= 100000))
+        && (!('allAccessFeeKes' in data) || (data.allAccessFeeKes is int && data.allAccessFeeKes >= 1 && data.allAccessFeeKes <= 100000))
+        && (!('trialEnabled' in data) || data.trialEnabled is bool)
+        && (!('trialDays' in data) || (data.trialDays is int && data.trialDays >= 1 && data.trialDays <= 30))
+        && (!('defaultAiName' in data) || (data.defaultAiName is string && data.defaultAiName.size() >= 2 && data.defaultAiName.size() <= 40))
+        && data.billingMode in ['one_time_pass', 'monthly_subscription']
+        && data.defaultAiProvider is string && data.defaultAiProvider.size() >= 2 && data.defaultAiProvider.size() <= 40
+        && data.defaultAiModel is string && data.defaultAiModel.size() >= 2 && data.defaultAiModel.size() <= 64
+        && data.maintenanceMode is bool
+        && data.maintenanceMessage is string && data.maintenanceMessage.size() <= 300
+        && data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIntegrationMeta(data) {
+      return data.keys().hasAll(['id', 'category', 'name', 'endpointUrl', 'authMode', 'isConfigured', 'lastTestStatus', 'lastTestMessage', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'category', 'name', 'endpointUrl', 'authMode', 'isConfigured', 'lastTestStatus', 'lastTestMessage', 'updatedBy', 'updatedAt'])
+        && isValidId(data.id)
+        && data.category in ['ai_provider', 'whatsapp', 'mpesa', 'streaming', 'social', 'webhook', 'google_ai_studio']
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && isValidOptionalUrl(data.endpointUrl)
+        && data.authMode is string && data.authMode.size() >= 2 && data.authMode.size() <= 60
+        && data.isConfigured is bool
+        && data.lastTestStatus in ['untested', 'healthy', 'missing_env', 'error']
+        && data.lastTestMessage is string && data.lastTestMessage.size() <= 300
+        && data.updatedBy is string && data.updatedBy.size() >= 3 && data.updatedBy.size() <= 254
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorUid', 'actorEmail', 'action', 'target', 'details', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorUid', 'actorEmail', 'action', 'target', 'details', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.actorUid)
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 254
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.target is string && data.target.size() >= 1 && data.target.size() <= 160
+        && data.details is string && data.details.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    // Collection Rules
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdmin(incoming()) && incoming().uid == adminId && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(userId) && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().role == 'USER'
+        && incoming().subscriptionStatus == 'FREE'
+        && incoming().credits == 20
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() && isValidId(userId) && isValidUser(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().role == existing().role
+          && incoming().subscriptionStatus == existing().subscriptionStatus
+          && incoming().credits == existing().credits
+          && incoming().referralCode == existing().referralCode
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'updatedAt'])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /whatsapp_bots/{botId} {
+      allow get: if isValidId(botId) && ((existing().visibility == 'public' && existing().isActive == true) || isAdmin());
+      allow list: if (resource.data.visibility == 'public' && resource.data.isActive == true) || isAdmin();
+      allow create: if isAdmin() && isValidId(botId) && isValidWhatsappBot(incoming()) && incoming().id == botId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(botId) && isValidWhatsappBot(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(botId);
+    }
+
+    match /commands/{commandId} {
+      allow get: if isValidId(commandId) && (existing().isEnabled == true || isAdmin());
+      allow list: if resource.data.isEnabled == true || isAdmin();
+      allow create: if isAdmin() && isValidId(commandId) && isValidCommandConfig(incoming()) && incoming().id == commandId && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(commandId) && isValidCommandConfig(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(commandId);
+    }
+
+    match /ai_agents/{agentId} {
+      allow get: if isValidId(agentId) && (existing().isAvailable == true || isAdmin());
+      allow list: if resource.data.isAvailable == true || isAdmin();
+      allow create: if isAdmin() && isValidId(agentId) && isValidAiAgent(incoming()) && incoming().id == agentId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(agentId) && isValidAiAgent(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(agentId);
+    }
+
+    match /ai_conversations/{convId} {
+      allow get: if isValidId(convId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedEmail() && isValidId(convId) && isValidAiConversation(incoming()) && incoming().id == convId && incoming().ownerUid == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() && isValidId(convId) && isValidAiConversation(incoming()) && (
+        isAdmin() ||
+        (
+          existing().ownerUid == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messageCount', 'lastMessage', 'updatedAt'])
+        )
+      );
+      allow delete: if isVerifiedEmail() && isValidId(convId) && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      match /messages/{msgId} {
+        allow get: if isValidId(convId) && isValidId(msgId) && isSignedIn() && (
+          get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerUid == request.auth.uid || isAdmin()
+        );
+        allow list: if isValidId(convId) && isSignedIn() && (
+          get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerUid == request.auth.uid || isAdmin()
+        );
+        allow create: if isVerifiedEmail() && isValidId(convId) && isValidId(msgId) && isValidAiMessage(incoming())
+          && incoming().id == msgId
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/ai_conversations/$(convId))
+          && (get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerUid == request.auth.uid || isAdmin());
+        allow update: if false;
+        allow delete: if isVerifiedEmail() && isValidId(convId) && isValidId(msgId) && (
+          get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerUid == request.auth.uid || isAdmin()
+        );
+      }
+    }
+
+    match /channels/{channelId} {
+      allow get: if isValidId(channelId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isAdmin() && isValidId(channelId) && isValidChannel(incoming()) && incoming().id == channelId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(channelId) && isValidChannel(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(channelId);
+    }
+
+    match /tv_trials/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(userId) && isOwner(userId)
+        && isValidTvTrial(incoming())
+        && incoming().uid == userId
+        && incoming().status == 'ACTIVE'
+        && incoming().durationDays >= 1 && incoming().durationDays <= 7
+        && incoming().startedAt == request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() && isValidId(userId) && isValidTvTrial(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(userId)
+          && existing().status == 'ACTIVE'
+          && incoming().status == 'EXPIRED'
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().durationDays == existing().durationDays
+          && incoming().startedAt == existing().startedAt
+          && incoming().expiresAtIso == existing().expiresAtIso
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /subscription_plans/{planId} {
+      allow get: if isValidId(planId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isAdmin() && isValidId(planId) && isValidSubscriptionPlan(incoming()) && incoming().id == planId && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(planId) && isValidSubscriptionPlan(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(planId);
+    }
+
+    match /entertainment_activity/{activityId} {
+      allow get: if isValidId(activityId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedEmail() && isValidId(activityId) && isValidEntertainmentActivity(incoming()) && incoming().id == activityId && incoming().ownerUid == request.auth.uid && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedEmail() && isValidId(activityId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /downloads/{downloadId} {
+      allow get: if isValidId(downloadId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedEmail() && isValidId(downloadId) && isValidDownloadRecord(incoming()) && incoming().id == downloadId && incoming().ownerUid == request.auth.uid && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedEmail() && isValidId(downloadId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /social_campaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedEmail() && isValidId(campaignId) && isValidSocialCampaign(incoming())
+        && incoming().id == campaignId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status in ['draft', 'pending_oauth']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() && isValidId(campaignId) && isValidSocialCampaign(incoming()) && (
+        isAdmin() ||
+        (
+          existing().ownerUid == request.auth.uid
+          && existing().status != 'completed'
+          && incoming().id == existing().id
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().status in ['draft', 'pending_oauth', 'paused']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['metricType', 'targetCount', 'currentCount', 'targetAudience', 'durationDays', 'budgetKes', 'status', 'notes', 'updatedAt'])
+        )
+      );
+      allow delete: if isVerifiedEmail() && isValidId(campaignId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /whatsapp_linked_users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(userId) && isOwner(userId)
+        && isValidWhatsappLinkedUser(incoming())
+        && incoming().uid == userId
+        && incoming().linkedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail() && isValidId(userId) && isValidWhatsappLinkedUser(incoming()) && (
+        isAdmin() ||
+        (
+          isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().linkedAt == existing().linkedAt
+          && incoming().updatedAt == request.time
+        )
+      );
+      allow delete: if isVerifiedEmail() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /payment_records/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedEmail() && isValidId(paymentId) && isValidPaymentRecord(incoming())
+        && incoming().id == paymentId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'PENDING'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(paymentId) && isValidPaymentRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isAdmin() && isValidId(announcementId) && isValidAnnouncement(incoming()) && incoming().id == announcementId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(announcementId) && isValidAnnouncement(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedEmail() && isValidId(ticketId) && isValidSupportTicket(incoming())
+        && incoming().id == ticketId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'OPEN'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(ticketId) && isValidSupportTicket(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedEmail() && isValidId(feedbackId) && isValidFeedback(incoming())
+        && incoming().id == feedbackId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(feedbackId);
+    }
+
+    match /platform_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(configId) && isValidPlatformConfig(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(configId) && isValidPlatformConfig(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /integrations/{integrationId} {
+      allow get: if isAdmin() && isValidId(integrationId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(integrationId) && isValidIntegrationMeta(incoming()) && incoming().id == integrationId && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(integrationId) && isValidIntegrationMeta(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(integrationId);
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isVerifiedEmail() && isValidId(logId) && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
