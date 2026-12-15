@@ -204,6 +204,16 @@ export const LoginMenu: React.FC<LoginMenuProps> = ({
     setNotice('');
   };
 
+  const enterAppAfterLogin = (roleTarget?: 'owner' | 'admin' | 'user') => {
+    if (variant === 'modal') {
+      closeLoginMenu();
+    } else if (roleTarget === 'owner' || roleTarget === 'admin') {
+      onNavigate('admin');
+    } else {
+      onNavigate('home');
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     setError('');
     setNotice('');
@@ -215,6 +225,7 @@ export const LoginMenu: React.FC<LoginMenuProps> = ({
         referralCode: referralCode.trim() || undefined,
       });
       onLanguageSync?.(language);
+      enterAppAfterLogin(tab === 'owner' ? 'owner' : tab === 'admin' ? 'admin' : 'user');
     } catch (err) {
       setError(formatAuthError(err));
     } finally {
@@ -238,6 +249,7 @@ export const LoginMenu: React.FC<LoginMenuProps> = ({
         referralCode: referralCode.trim() || undefined,
       });
       onLanguageSync?.(language);
+      enterAppAfterLogin('user');
     } catch (err) {
       setError(formatAuthError(err));
     } finally {
@@ -279,6 +291,7 @@ export const LoginMenu: React.FC<LoginMenuProps> = ({
         isBootstrap,
       });
       setAdminPassword('');
+      enterAppAfterLogin(tab === 'owner' ? 'owner' : 'admin');
     } catch (err) {
       setError(formatAuthError(err));
     } finally {

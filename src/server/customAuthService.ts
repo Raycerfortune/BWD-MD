@@ -405,7 +405,12 @@ export function registerEmailUser(input: {
   };
 }
 
-export function loginEmailUser(input: { email: string; password: string }) {
+export function loginEmailUser(input: {
+  email: string;
+  password: string;
+  displayName?: string;
+  language?: 'en' | 'sw' | 'fr';
+}) {
   const email = input.email.trim().toLowerCase();
   if (email === DEFAULT_OWNER_EMAIL) {
     throw new Error(
@@ -414,7 +419,15 @@ export function loginEmailUser(input: { email: string; password: string }) {
   }
   const stored = emailUsers.get(email);
   if (!stored) {
-    throw new Error('No email account found for this address. Choose New User to create one.');
+    if (input.password.length < 6) {
+      throw new Error('Password must be at least 6 characters to create your new account.');
+    }
+    return registerEmailUser({
+      email,
+      password: input.password,
+      displayName: input.displayName,
+      language: input.language,
+    });
   }
 
   const computed = hashPasswordScrypt(input.password, stored.salt);

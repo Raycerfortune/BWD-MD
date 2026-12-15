@@ -103,6 +103,7 @@ const ACCESS_TIERS: Array<{
 export const PaymentView: React.FC = () => {
   const {
     user,
+    firebaseUser,
     isAdmin,
     isSubscriber,
     accessTierLabel,
@@ -110,7 +111,7 @@ export const PaymentView: React.FC = () => {
     tvTrial,
     trialActive,
     activateFreeTrial,
-    signIn,
+    openLoginMenu,
     refreshSessionPass,
   } = useAuth();
 
@@ -142,6 +143,16 @@ export const PaymentView: React.FC = () => {
       setHistory([]);
       return;
     }
+    const localKey = `bwd_local_payments_${user.uid}`;
+    if (!firebaseUser) {
+      try {
+        const raw = localStorage.getItem(localKey);
+        setHistory(raw ? (JSON.parse(raw) as PaymentRecordItem[]) : []);
+      } catch {
+        setHistory([]);
+      }
+      return;
+    }
     const loadPayments = async () => {
       try {
         const q = query(
@@ -157,7 +168,7 @@ export const PaymentView: React.FC = () => {
       }
     };
     void loadPayments();
-  }, [user]);
+  }, [user, firebaseUser]);
 
   const handleActivatePro = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,7 +181,7 @@ export const PaymentView: React.FC = () => {
       return;
     }
     if (!user) {
-      await signIn();
+      openLoginMenu('new_user');
       return;
     }
     setErrorMsg('');
@@ -212,14 +223,26 @@ export const PaymentView: React.FC = () => {
         status: 'PENDING',
         providerMessage: data.transaction.providerMessage,
       };
-      await setDoc(doc(db, 'payment_records', id), {
-        ...record,
-        ownerUid: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      if (firebaseUser) {
+        await setDoc(doc(db, 'payment_records', id), {
+          ...record,
+          ownerUid: user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
       setActiveTx(record);
-      setHistory((prev) => [record, ...prev]);
+      setHistory((prev) => {
+        const next = [record, ...prev];
+        if (!firebaseUser) {
+          try {
+            localStorage.setItem(`bwd_local_payments_${user.uid}`, JSON.stringify(next.slice(0, 20)));
+          } catch {
+            // ignore
+          }
+        }
+        return next;
+      });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Activation prompt failed.');
     } finally {

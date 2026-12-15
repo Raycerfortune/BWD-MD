@@ -35,7 +35,7 @@ const COUNTRY_CODES = [
 ];
 
 export const WhatsAppPairingView: React.FC = () => {
-  const { user, signIn } = useAuth();
+  const { user, firebaseUser, openLoginMenu } = useAuth();
   const [option, setOption] = useState<'code' | 'qr'>('code');
   const [status, setStatus] = useState<WhatsAppStatus | null>(null);
   const [countryCode, setCountryCode] = useState('+254');
@@ -74,7 +74,7 @@ export const WhatsAppPairingView: React.FC = () => {
   const handleRequestPairingCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      await signIn();
+      openLoginMenu('new_user');
       return;
     }
     const cleanDigits = nationalNumber.replace(/\D/g, '').replace(/^0+/, '');
@@ -99,14 +99,16 @@ export const WhatsAppPairingView: React.FC = () => {
       }
       setPairingCode(data.pairingCode || null);
       setConnectionState(data.status || 'Awaiting confirmation');
-      await setDoc(doc(db, 'whatsapp_linked_users', user.uid), {
-        uid: user.uid,
-        phoneNumber: fullNumber,
-        linkedMethod: 'pairing_code',
-        isLinked: true,
-        linkedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      if (firebaseUser) {
+        await setDoc(doc(db, 'whatsapp_linked_users', user.uid), {
+          uid: user.uid,
+          phoneNumber: fullNumber,
+          linkedMethod: 'pairing_code',
+          isLinked: true,
+          linkedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Pairing request failed.');
     } finally {
@@ -116,7 +118,7 @@ export const WhatsAppPairingView: React.FC = () => {
 
   const handleFetchQr = async () => {
     if (!user) {
-      await signIn();
+      openLoginMenu('new_user');
       return;
     }
     setErrorMsg('');
@@ -136,14 +138,16 @@ export const WhatsAppPairingView: React.FC = () => {
       setQrDataUrl(data.qrDataUrl || null);
       setQrSecondsLeft(data.qrDataUrl ? 60 : 0);
       setConnectionState(data.status || 'Scan QR in WhatsApp');
-      await setDoc(doc(db, 'whatsapp_linked_users', user.uid), {
-        uid: user.uid,
-        phoneNumber: `${countryCode}${nationalNumber.replace(/\D/g, '') || 'qr-session'}`,
-        linkedMethod: 'qr_code',
-        isLinked: true,
-        linkedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      if (firebaseUser) {
+        await setDoc(doc(db, 'whatsapp_linked_users', user.uid), {
+          uid: user.uid,
+          phoneNumber: `${countryCode}${nationalNumber.replace(/\D/g, '') || 'qr-session'}`,
+          linkedMethod: 'qr_code',
+          isLinked: true,
+          linkedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'QR generation failed.');
     } finally {
@@ -158,7 +162,9 @@ export const WhatsAppPairingView: React.FC = () => {
     try {
       const headers = await getAuthHeaders();
       await fetch('/api/whatsapp/disconnect', { method: 'POST', headers });
-      await deleteDoc(doc(db, 'whatsapp_linked_users', user.uid)).catch(() => undefined);
+      if (firebaseUser) {
+        await deleteDoc(doc(db, 'whatsapp_linked_users', user.uid)).catch(() => undefined);
+      }
       setPairingCode(null);
       setQrDataUrl(null);
       setQrSecondsLeft(0);
@@ -262,10 +268,10 @@ export const WhatsAppPairingView: React.FC = () => {
             </p>
             <button
               type="button"
-              onClick={() => void signIn()}
+              onClick={() => openLoginMenu('new_user')}
               className="px-4 py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-semibold text-xs hover:bg-cyan-400 cursor-pointer"
             >
-              Sign In with Google
+              Open Login Menu
             </button>
           </div>
         ) : option === 'code' ? (

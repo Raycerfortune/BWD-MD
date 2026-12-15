@@ -90,7 +90,8 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({
   initialAgentId,
   onUpgradeClick,
 }) => {
-  const { user, isAdmin, isSubscriber, platformConfig, signIn } = useAuth();
+  const { user, firebaseUser, isAdmin, isSubscriber, platformConfig, openLoginMenu } = useAuth();
+  const signIn = () => openLoginMenu('new_user');
   const [activeTab, setActiveTab] = useState<'assistant' | 'agents'>(mode);
   const [selectedAgent, setSelectedAgent] = useState<AgentDefinition | null>(() => {
     if (initialAgentId) return agents.find((a) => a.id === initialAgentId) || null;
@@ -144,10 +145,20 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({
     }
   }, [initialAgentId, agents]);
 
-  // Load user's conversations
+  // Load user's conversations (Firestore when Firebase user is active, localStorage fallback otherwise)
   useEffect(() => {
     if (!user) {
       setConversations([]);
+      return;
+    }
+    if (!firebaseUser) {
+      try {
+        const raw = localStorage.getItem(`bwd_local_convs_${user.uid}`);
+        const parsed = raw ? (JSON.parse(raw) as Array<ConversationSummary & { messages?: ChatMessage[] }>) : [];
+        setConversations(parsed);
+      } catch {
+        setConversations([]);
+      }
       return;
     }
     const loadConversations = async () => {
@@ -165,11 +176,20 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({
       }
     };
     void loadConversations();
-  }, [user]);
+  }, [user, firebaseUser]);
 
   const loadMessages = async (convId: string) => {
     if (!user) return;
     setActiveConvId(convId);
+    if (!firebaseUser) {
+      try {
+        const raw = localStorage.getItem(`bwd_local_msgs_${user.uid}_${convId}`);
+        setMessages(raw ? (JSON.parse(raw) as ChatMessage[]) : []);
+      } catch {
+        setMessages([]);
+      }
+      return;
+    }
     try {
       const q = query(
         collection(db, 'ai_conversations', convId, 'messages'),
@@ -282,50 +302,56 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({
 
       if (user) {
         const convId = activeConvId || `conv-${Date.now().toString(36)}`;
-        const convRef = doc(db, 'ai_conversations', convId);
-        const convPayload: Record<string, unknown> = {
+        const summary: ConversationSummary = {
           id: convId,
-          ownerUid: user.uid,
           title: promptText.slice(0, 60),
           agentId: agent?.id || 'bush-brain-core',
           model: assistantMsg.model,
           messageCount: nextHistory.length + 1,
           lastMessage: assistantMsg.content.slice(0, 160),
-          updatedAt: serverTimestamp(),
         };
-        if (!activeConvId) {
-          convPayload.createdAt = serverTimestamp();
+
+        if (firebaseUser) {
+          const convRef = doc(db, 'ai_conversations', convId);
+          const convPayload: Record<string, unknown> = {
+            ...summary,
+            ownerUid: user.uid,
+            updatedAt: serverTimestamp(),
+          };
+          if (!activeConvId) {
+            convPayload.createdAt = serverTimestamp();
+          }
+          await setDoc(convRef, convPayload, { merge: Boolean(activeConvId) });
+          await setDoc(doc(db, 'ai_conversations', convId, 'messages', userMsg.id), {
+            id: userMsg.id,
+            role: userMsg.role,
+            content: userMsg.content,
+            model: userMsg.model,
+            ownerUid: user.uid,
+            createdAt: serverTimestamp(),
+          });
+          await setDoc(doc(db, 'ai_conversations', convId, 'messages', assistantMsg.id), {
+            id: assistantMsg.id,
+            role: assistantMsg.role,
+            content: assistantMsg.content,
+            model: assistantMsg.model,
+            ownerUid: user.uid,
+            createdAt: serverTimestamp(),
+          });
+        } else {
+          try {
+            const nextMsgs = [...messages, userMsg, assistantMsg];
+            localStorage.setItem(`bwd_local_msgs_${user.uid}_${convId}`, JSON.stringify(nextMsgs));
+            const nextList = [summary, ...conversations.filter((c) => c.id !== convId)].slice(0, 20);
+            localStorage.setItem(`bwd_local_convs_${user.uid}`, JSON.stringify(nextList));
+          } catch {
+            // ignore storage errors
+          }
         }
-        await setDoc(convRef, convPayload, { merge: Boolean(activeConvId) });
-        await setDoc(doc(db, 'ai_conversations', convId, 'messages', userMsg.id), {
-          id: userMsg.id,
-          role: userMsg.role,
-          content: userMsg.content,
-          model: userMsg.model,
-          ownerUid: user.uid,
-          createdAt: serverTimestamp(),
-        });
-        await setDoc(doc(db, 'ai_conversations', convId, 'messages', assistantMsg.id), {
-          id: assistantMsg.id,
-          role: assistantMsg.role,
-          content: assistantMsg.content,
-          model: assistantMsg.model,
-          ownerUid: user.uid,
-          createdAt: serverTimestamp(),
-        });
+
         if (!activeConvId) {
           setActiveConvId(convId);
-          setConversations((prev) => [
-            {
-              id: convId,
-              title: promptText.slice(0, 60),
-              agentId: agent?.id || 'bush-brain-core',
-              model: assistantMsg.model,
-              messageCount: 2,
-              lastMessage: assistantMsg.content.slice(0, 160),
-            },
-            ...prev,
-          ]);
+          setConversations((prev) => [summary, ...prev]);
         }
       }
     } catch (err) {
@@ -338,14 +364,22 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({
   const handleDeleteConv = async (convId: string) => {
     if (!user) return;
     try {
-      await deleteDoc(doc(db, 'ai_conversations', convId));
+      if (firebaseUser) {
+        await deleteDoc(doc(db, 'ai_conversations', convId));
+      } else {
+        const nextList = conversations.filter((c) => c.id !== convId);
+        localStorage.setItem(`bwd_local_convs_${user.uid}`, JSON.stringify(nextList));
+        localStorage.removeItem(`bwd_local_msgs_${user.uid}_${convId}`);
+      }
       setConversations((prev) => prev.filter((c) => c.id !== convId));
       if (activeConvId === convId) {
         setActiveConvId(null);
         setMessages([]);
       }
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `ai_conversations/${convId}`);
+      if (firebaseUser) {
+        handleFirestoreError(err, OperationType.DELETE, `ai_conversations/${convId}`);
+      }
     }
   };
 
@@ -514,10 +548,10 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({
                 {!user ? (
                   <button
                     type="button"
-                    onClick={() => void signIn()}
+                    onClick={() => openLoginMenu('new_user')}
                     className="text-xs text-cyan-300 hover:underline cursor-pointer"
                   >
-                    Sign in with Google to save history
+                    Sign in to save history
                   </button>
                 ) : conversations.length === 0 ? (
                   <p className="text-xs text-slate-500">No saved threads yet.</p>

@@ -371,6 +371,7 @@ export const EntertainmentView: React.FC<EntertainmentViewProps> = ({
 }) => {
   const {
     user,
+    firebaseUser,
     isAdmin,
     isSubscriber,
     platformConfig,
@@ -378,7 +379,7 @@ export const EntertainmentView: React.FC<EntertainmentViewProps> = ({
     trialActive,
     hasTvPremiumAccess,
     activateFreeTrial,
-    signIn,
+    openLoginMenu,
   } = useAuth();
 
   const [hubMode, setHubMode] = useState<'tv' | 'youtube' | 'netflix' | 'prime_video' | 'audio'>('tv');
@@ -535,6 +536,19 @@ export const EntertainmentView: React.FC<EntertainmentViewProps> = ({
       setRecent([]);
       return;
     }
+    const localKey = `bwd_local_ent_${user.uid}`;
+    if (!firebaseUser) {
+      try {
+        const raw = localStorage.getItem(localKey);
+        const rows = raw ? (JSON.parse(raw) as ActivityRecord[]) : [];
+        setFavorites(rows.filter((r) => r.kind === 'favorite'));
+        setRecent(rows.filter((r) => r.kind === 'recent'));
+      } catch {
+        setFavorites([]);
+        setRecent([]);
+      }
+      return;
+    }
     const loadActivity = async () => {
       try {
         const q = query(
@@ -552,7 +566,7 @@ export const EntertainmentView: React.FC<EntertainmentViewProps> = ({
       }
     };
     void loadActivity();
-  }, [user]);
+  }, [user, firebaseUser]);
 
   const matchesProviderOrDecoder = (c: ChannelItem, target: 'all' | TvProvider): boolean => {
     if (target === 'all') return true;
@@ -661,15 +675,37 @@ export const EntertainmentView: React.FC<EntertainmentViewProps> = ({
       kind,
     };
     try {
-      await setDoc(doc(db, 'entertainment_activity', id), {
-        ...rec,
-        ownerUid: user.uid,
-        createdAt: serverTimestamp(),
-      });
+      if (firebaseUser) {
+        await setDoc(doc(db, 'entertainment_activity', id), {
+          ...rec,
+          ownerUid: user.uid,
+          createdAt: serverTimestamp(),
+        });
+      }
       if (kind === 'favorite') {
-        setFavorites((prev) => [rec, ...prev.filter((p) => p.id !== id)]);
+        setFavorites((prev) => {
+          const next = [rec, ...prev.filter((p) => p.id !== id)];
+          if (!firebaseUser) {
+            try {
+              localStorage.setItem(`bwd_local_ent_${user.uid}`, JSON.stringify([...next, ...recent].slice(0, 40)));
+            } catch {
+              // ignore
+            }
+          }
+          return next;
+        });
       } else {
-        setRecent((prev) => [rec, ...prev.filter((p) => p.id !== id)]);
+        setRecent((prev) => {
+          const next = [rec, ...prev.filter((p) => p.id !== id)];
+          if (!firebaseUser) {
+            try {
+              localStorage.setItem(`bwd_local_ent_${user.uid}`, JSON.stringify([...favorites, ...next].slice(0, 40)));
+            } catch {
+              // ignore
+            }
+          }
+          return next;
+        });
       }
     } catch {
       // Non-blocking
@@ -681,8 +717,20 @@ export const EntertainmentView: React.FC<EntertainmentViewProps> = ({
     const id = `favorite-${user.uid.slice(0, 8)}-${item.id}`;
     const exists = favorites.some((f) => f.id === id);
     if (exists) {
-      await deleteDoc(doc(db, 'entertainment_activity', id));
-      setFavorites((prev) => prev.filter((f) => f.id !== id));
+      if (firebaseUser) {
+        await deleteDoc(doc(db, 'entertainment_activity', id));
+      }
+      setFavorites((prev) => {
+        const next = prev.filter((f) => f.id !== id);
+        if (!firebaseUser) {
+          try {
+            localStorage.setItem(`bwd_local_ent_${user.uid}`, JSON.stringify([...next, ...recent].slice(0, 40)));
+          } catch {
+            // ignore
+          }
+        }
+        return next;
+      });
     } else {
       await recordActivity(item, 'favorite');
     }
@@ -993,7 +1041,7 @@ export const EntertainmentView: React.FC<EntertainmentViewProps> = ({
 
   const handleAddChannel = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isAdmin || !firebaseUser) return;
     setSaving(true);
     const id = `ch-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 28)}-${Date.now().toString(36)}`;
     try {
@@ -1029,7 +1077,7 @@ export const EntertainmentView: React.FC<EntertainmentViewProps> = ({
   };
 
   const handleDeleteChannel = async (id: string) => {
-    if (!isAdmin) return;
+    if (!isAdmin || !firebaseUser) return;
     await deleteDoc(doc(db, 'channels', id));
   };
 
@@ -1671,7 +1719,7 @@ export const EntertainmentView: React.FC<EntertainmentViewProps> = ({
               {!hasTvPremiumAccess && !tvTrial && platformConfig.trialEnabled && (
                 <button
                   type="button"
-                  onClick={() => (user ? void handleStartTrial() : void signIn())}
+                  onClick={() => (user ? void handleStartTrial() : openLoginMenu('new_user'))}
                   disabled={trialLoading}
                   className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#00F0FF] to-[#8B5CF6] text-[#040711] font-semibold text-xs hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer"
                 >

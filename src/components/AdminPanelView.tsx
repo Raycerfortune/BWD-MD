@@ -33,6 +33,7 @@ import { db, getAuthHeaders, PRIMARY_ADMIN_EMAIL } from '../lib/firebase.ts';
 import { useAuth, type TvTrialRecord, type UserProfile } from '../context/AuthContext.tsx';
 import type { AgentDefinition, BotSeedItem, ChannelItem } from '../data/seedCatalog.ts';
 import { CommandRegistryView } from './CommandRegistryView.tsx';
+import { DevWorkbenchView } from './DevWorkbenchView.tsx';
 
 interface AdminPanelViewProps {
   mode: 'admin' | 'developer';
@@ -234,6 +235,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   }
 
   const writeAudit = async (action: string, target: string, details: string) => {
+    if (!firebaseUser) return;
     const logRef = doc(collection(db, 'audit_logs'));
     await setDoc(logRef, {
       id: logRef.id,
@@ -248,6 +250,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
   const handleSavePlatformConfig = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!firebaseUser) {
+      setConfigSavedMsg('Sign in with your verified Google Admin account to persist shared platform configuration to Firestore.');
+      return;
+    }
     setSavingConfig(true);
     setConfigSavedMsg('');
     try {
@@ -279,24 +285,27 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
   const handleUpdateUserRole = async (u: UserProfile, role: UserProfile['role']) => {
     const subStatus = role === 'USER' ? 'FREE' : 'ACTIVE';
-    await setDoc(
-      doc(db, 'users', u.uid),
-      {
-        ...u,
-        role,
-        subscriptionStatus: subStatus,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
+    if (firebaseUser) {
+      await setDoc(
+        doc(db, 'users', u.uid),
+        {
+          ...u,
+          role,
+          subscriptionStatus: subStatus,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+      await writeAudit('UPDATE_USER_ROLE', u.email, `Role -> ${role}`);
+    }
     setUsersList((prev) =>
       prev.map((item) => (item.uid === u.uid ? { ...item, role, subscriptionStatus: subStatus } : item)),
     );
-    await writeAudit('UPDATE_USER_ROLE', u.email, `Role -> ${role}`);
   };
 
   const handlePublishAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!firebaseUser) return;
     const id = `ann-${Date.now().toString(36)}`;
     await setDoc(doc(db, 'announcements', id), {
       id,
@@ -327,14 +336,16 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       lastTestMessage: 'Registered by administrator',
       updatedBy: user.email || PRIMARY_ADMIN_EMAIL,
     };
-    await setDoc(doc(db, 'integrations', id), {
-      ...record,
-      updatedAt: serverTimestamp(),
-    });
+    if (firebaseUser) {
+      await setDoc(doc(db, 'integrations', id), {
+        ...record,
+        updatedAt: serverTimestamp(),
+      });
+      await writeAudit('ADD_INTEGRATION_META', id, `${record.name} (${record.category})`);
+    }
     setIntegrations((prev) => [record, ...prev]);
     setIntName('');
     setIntUrl('');
-    await writeAudit('ADD_INTEGRATION_META', id, `${record.name} (${record.category})`);
   };
 
   const handleTestIntegration = async (item: (typeof integrations)[number]) => {
@@ -350,18 +361,20 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     const message = data.reachable
       ? `HTTP ${data.statusCode} in ${data.latencyMs}ms`
       : data.error || 'Connection failed';
-    await setDoc(
-      doc(db, 'integrations', item.id),
-      {
-        ...item,
-        isConfigured: true,
-        lastTestStatus: status,
-        lastTestMessage: message,
-        updatedBy: user.email || PRIMARY_ADMIN_EMAIL,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
+    if (firebaseUser) {
+      await setDoc(
+        doc(db, 'integrations', item.id),
+        {
+          ...item,
+          isConfigured: true,
+          lastTestStatus: status,
+          lastTestMessage: message,
+          updatedBy: user.email || PRIMARY_ADMIN_EMAIL,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+    }
     setIntegrations((prev) =>
       prev.map((x) => (x.id === item.id ? { ...x, lastTestStatus: status, lastTestMessage: message } : x)),
     );
@@ -882,7 +895,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         <button
                           type="button"
                           onClick={async () => {
-                            await deleteDoc(doc(db, 'integrations', item.id));
+                            if (firebaseUser) {
+                              await deleteDoc(doc(db, 'integrations', item.id));
+                            }
                             setIntegrations((prev) => prev.filter((x) => x.id !== item.id));
                           }}
                           className="p-1.5 rounded-lg bg-white/5 text-slate-400 hover:text-rose-400 cursor-pointer"
@@ -896,6 +911,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               )}
             </div>
           </div>
+
+          <DevWorkbenchView embedded />
         </div>
       )}
 
@@ -921,11 +938,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       <button
                         type="button"
                         onClick={async () => {
-                          await setDoc(
-                            doc(db, 'tv_trials', tr.uid),
-                            { ...tr, status: 'REVOKED', updatedAt: serverTimestamp() },
-                            { merge: true },
-                          );
+                          if (firebaseUser) {
+                            await setDoc(
+                              doc(db, 'tv_trials', tr.uid),
+                              { ...tr, status: 'REVOKED', updatedAt: serverTimestamp() },
+                              { merge: true },
+                            );
+                          }
                           setTrialsList((prev) =>
                             prev.map((x) => (x.uid === tr.uid ? { ...x, status: 'REVOKED' } : x)),
                           );

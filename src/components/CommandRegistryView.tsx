@@ -57,7 +57,7 @@ interface CommandResponsePayload {
 }
 
 export const CommandRegistryView: React.FC = () => {
-  const { user, isAdmin, isSubscriber, signIn } = useAuth();
+  const { user, firebaseUser, isAdmin, isSubscriber, openLoginMenu } = useAuth();
   const [categories, setCategories] = useState<string[]>([]);
   const [categoryEmojis, setCategoryEmojis] = useState<Record<string, string>>({});
   const [commands, setCommands] = useState<CommandItem[]>([]);
@@ -77,6 +77,8 @@ export const CommandRegistryView: React.FC = () => {
   // Execution tester
   const [selectedCmd, setSelectedCmd] = useState<CommandItem | null>(null);
   const [argsInput, setArgsInput] = useState('');
+  const [argsHistory, setArgsHistory] = useState<string[]>([]);
+  const [historyIdx, setHistoryIdx] = useState<number>(-1);
   const [running, setRunning] = useState(false);
   const [execResult, setExecResult] = useState<{
     ok: boolean;
@@ -147,6 +149,23 @@ export const CommandRegistryView: React.FC = () => {
 
   useEffect(() => {
     if (!user) return;
+    const localKey = `bwd_local_linked_${user.uid}`;
+    if (!firebaseUser) {
+      try {
+        const raw = localStorage.getItem(localKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { isLinked?: boolean; phoneNumber?: string };
+          if (parsed.isLinked) {
+            setIsLinked(true);
+            if (parsed.phoneNumber) setLinkPhone(parsed.phoneNumber);
+          }
+        }
+      } catch {
+        // ignore localStorage errors
+      }
+      return;
+    }
+
     const unsubLink = onSnapshot(
       doc(db, 'whatsapp_linked_users', user.uid),
       (snap) => {
@@ -170,7 +189,7 @@ export const CommandRegistryView: React.FC = () => {
       () => undefined,
     );
     return unsubLink;
-  }, [user]);
+  }, [user, firebaseUser]);
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -215,7 +234,7 @@ export const CommandRegistryView: React.FC = () => {
 
   const handleLinkSession = async () => {
     if (!user) {
-      await signIn();
+      openLoginMenu('new_user');
       return;
     }
     setLinkLoading(true);
@@ -227,14 +246,26 @@ export const CommandRegistryView: React.FC = () => {
         body: JSON.stringify({ phoneNumber: linkPhone.trim(), linkedMethod: 'web_session' }),
       });
       if (res.ok) {
-        await setDoc(doc(db, 'whatsapp_linked_users', user.uid), {
-          uid: user.uid,
-          phoneNumber: linkPhone.trim() || 'web-session',
-          linkedMethod: 'web_session',
-          isLinked: true,
-          linkedAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+        const cleanPhone = linkPhone.trim() || 'web-session';
+        if (firebaseUser) {
+          await setDoc(doc(db, 'whatsapp_linked_users', user.uid), {
+            uid: user.uid,
+            phoneNumber: cleanPhone,
+            linkedMethod: 'web_session',
+            isLinked: true,
+            linkedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          try {
+            localStorage.setItem(
+              `bwd_local_linked_${user.uid}`,
+              JSON.stringify({ isLinked: true, phoneNumber: cleanPhone }),
+            );
+          } catch {
+            // ignore
+          }
+        }
         setIsLinked(true);
       }
     } finally {
@@ -252,7 +283,15 @@ export const CommandRegistryView: React.FC = () => {
         headers: { 'Content-Type': 'application/json', ...headers },
         body: JSON.stringify({ phoneNumber: linkPhone.trim() }),
       });
-      await deleteDoc(doc(db, 'whatsapp_linked_users', user.uid)).catch(() => undefined);
+      if (firebaseUser) {
+        await deleteDoc(doc(db, 'whatsapp_linked_users', user.uid)).catch(() => undefined);
+      } else {
+        try {
+          localStorage.removeItem(`bwd_local_linked_${user.uid}`);
+        } catch {
+          // ignore
+        }
+      }
       setIsLinked(Boolean(isAdmin));
     } finally {
       setLinkLoading(false);
@@ -262,6 +301,21 @@ export const CommandRegistryView: React.FC = () => {
   const handleRunCommand = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCmd) return;
+    let targetCmdName = selectedCmd.name;
+    let targetArgs = argsInput;
+    const rawTrimmed = argsInput.trim();
+    if (rawTrimmed.startsWith('.')) {
+      const parts = rawTrimmed.slice(1).split(/\s+/);
+      const typedCmd = parts[0]?.toLowerCase();
+      if (typedCmd) {
+        targetCmdName = typedCmd;
+        targetArgs = parts.slice(1).join(' ');
+      }
+    }
+    if (rawTrimmed) {
+      setArgsHistory((prev) => [rawTrimmed, ...prev.filter((x) => x !== rawTrimmed)].slice(0, 25));
+      setHistoryIdx(-1);
+    }
     setRunning(true);
     setExecResult(null);
     try {
@@ -270,8 +324,8 @@ export const CommandRegistryView: React.FC = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...headers },
         body: JSON.stringify({
-          command: selectedCmd.name,
-          args: argsInput,
+          command: targetCmdName,
+          args: targetArgs,
           hasActivePass: isSubscriber,
           phoneNumber: linkPhone.trim(),
           enforceLinked: true,
@@ -282,7 +336,7 @@ export const CommandRegistryView: React.FC = () => {
     } catch (err) {
       setExecResult({
         ok: false,
-        command: selectedCmd.name,
+        command: targetCmdName,
         status: 'error',
         output: err instanceof Error ? err.message : 'Execution failed.',
       });
@@ -337,14 +391,27 @@ export const CommandRegistryView: React.FC = () => {
     cmd: CommandItem & { enabled: boolean; effectivePermission: CommandOverride['permission'] },
   ) => {
     if (!isAdmin) return;
-    await setDoc(doc(db, 'commands', cmd.id), {
-      id: cmd.id,
-      name: cmd.name,
-      category: cmd.category,
-      enabled: !cmd.enabled,
-      permission: cmd.effectivePermission,
-      updatedAt: serverTimestamp(),
-    });
+    const nextEnabled = !cmd.enabled;
+    setOverrides((prev) => ({
+      ...prev,
+      [cmd.id]: {
+        id: cmd.id,
+        name: cmd.name,
+        category: cmd.category,
+        enabled: nextEnabled,
+        permission: cmd.effectivePermission,
+      },
+    }));
+    if (firebaseUser) {
+      await setDoc(doc(db, 'commands', cmd.id), {
+        id: cmd.id,
+        name: cmd.name,
+        category: cmd.category,
+        enabled: nextEnabled,
+        permission: cmd.effectivePermission,
+        updatedAt: serverTimestamp(),
+      });
+    }
   };
 
   const handleAdminCyclePermission = async (
@@ -353,14 +420,26 @@ export const CommandRegistryView: React.FC = () => {
     if (!isAdmin) return;
     const order: Array<'public' | 'subscribers' | 'admin'> = ['public', 'subscribers', 'admin'];
     const nextPerm = order[(order.indexOf(cmd.effectivePermission) + 1) % order.length];
-    await setDoc(doc(db, 'commands', cmd.id), {
-      id: cmd.id,
-      name: cmd.name,
-      category: cmd.category,
-      enabled: cmd.enabled,
-      permission: nextPerm,
-      updatedAt: serverTimestamp(),
-    });
+    setOverrides((prev) => ({
+      ...prev,
+      [cmd.id]: {
+        id: cmd.id,
+        name: cmd.name,
+        category: cmd.category,
+        enabled: cmd.enabled,
+        permission: nextPerm,
+      },
+    }));
+    if (firebaseUser) {
+      await setDoc(doc(db, 'commands', cmd.id), {
+        id: cmd.id,
+        name: cmd.name,
+        category: cmd.category,
+        enabled: cmd.enabled,
+        permission: nextPerm,
+        updatedAt: serverTimestamp(),
+      });
+    }
   };
 
   const handleRunSuite = async () => {
@@ -677,7 +756,25 @@ export const CommandRegistryView: React.FC = () => {
                     <input
                       value={argsInput}
                       onChange={(e) => setArgsInput(e.target.value)}
-                      placeholder={selectedCmd.usage}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowUp' && argsHistory.length > 0) {
+                          e.preventDefault();
+                          const next = Math.min(historyIdx + 1, argsHistory.length - 1);
+                          setHistoryIdx(next);
+                          setArgsInput(argsHistory[next]);
+                        } else if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          const next = historyIdx - 1;
+                          if (next < 0) {
+                            setHistoryIdx(-1);
+                            setArgsInput('');
+                          } else {
+                            setHistoryIdx(next);
+                            setArgsInput(argsHistory[next]);
+                          }
+                        }
+                      }}
+                      placeholder={`${selectedCmd.usage} (or type any .command · ↑/↓ history)`}
                       aria-label="Command arguments"
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#060913] border border-white/15 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
                     />

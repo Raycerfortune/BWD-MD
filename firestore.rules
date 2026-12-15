@@ -420,8 +420,8 @@ service cloud.firestore {
     match /ai_conversations/{convId} {
       allow get: if isValidId(convId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
-      allow create: if isVerifiedEmail() && isValidId(convId) && isValidAiConversation(incoming()) && incoming().id == convId && incoming().ownerUid == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
-      allow update: if isVerifiedEmail() && isValidId(convId) && isValidAiConversation(incoming()) && (
+      allow create: if isSignedIn() && isValidId(convId) && isValidAiConversation(incoming()) && incoming().id == convId && incoming().ownerUid == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(convId) && isValidAiConversation(incoming()) && (
         isAdmin() ||
         (
           existing().ownerUid == request.auth.uid
@@ -432,7 +432,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messageCount', 'lastMessage', 'updatedAt'])
         )
       );
-      allow delete: if isVerifiedEmail() && isValidId(convId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(convId) && (existing().ownerUid == request.auth.uid || isAdmin());
 
       match /messages/{msgId} {
         allow get: if isValidId(convId) && isValidId(msgId) && isSignedIn() && (
@@ -441,14 +441,14 @@ service cloud.firestore {
         allow list: if isValidId(convId) && isSignedIn() && (
           get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerUid == request.auth.uid || isAdmin()
         );
-        allow create: if isVerifiedEmail() && isValidId(convId) && isValidId(msgId) && isValidAiMessage(incoming())
+        allow create: if isSignedIn() && isValidId(convId) && isValidId(msgId) && isValidAiMessage(incoming())
           && incoming().id == msgId
           && incoming().ownerUid == request.auth.uid
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/ai_conversations/$(convId))
           && (get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerUid == request.auth.uid || isAdmin());
         allow update: if false;
-        allow delete: if isVerifiedEmail() && isValidId(convId) && isValidId(msgId) && (
+        allow delete: if isSignedIn() && isValidId(convId) && isValidId(msgId) && (
           get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerUid == request.auth.uid || isAdmin()
         );
       }
@@ -465,7 +465,7 @@ service cloud.firestore {
     match /tv_trials/{userId} {
       allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerifiedEmail() && isValidId(userId) && isOwner(userId)
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId)
         && isValidTvTrial(incoming())
         && incoming().uid == userId
         && incoming().status == 'ACTIVE'
@@ -473,7 +473,7 @@ service cloud.firestore {
         && incoming().startedAt == request.time
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedEmail() && isValidId(userId) && isValidTvTrial(incoming()) && (
+      allow update: if isSignedIn() && isValidId(userId) && isValidTvTrial(incoming()) && (
         isAdmin() ||
         (
           isOwner(userId)
@@ -503,29 +503,29 @@ service cloud.firestore {
     match /entertainment_activity/{activityId} {
       allow get: if isValidId(activityId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
-      allow create: if isVerifiedEmail() && isValidId(activityId) && isValidEntertainmentActivity(incoming()) && incoming().id == activityId && incoming().ownerUid == request.auth.uid && incoming().createdAt == request.time;
+      allow create: if isSignedIn() && isValidId(activityId) && isValidEntertainmentActivity(incoming()) && incoming().id == activityId && incoming().ownerUid == request.auth.uid && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isVerifiedEmail() && isValidId(activityId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(activityId) && (existing().ownerUid == request.auth.uid || isAdmin());
     }
 
     match /downloads/{downloadId} {
       allow get: if isValidId(downloadId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
-      allow create: if isVerifiedEmail() && isValidId(downloadId) && isValidDownloadRecord(incoming()) && incoming().id == downloadId && incoming().ownerUid == request.auth.uid && incoming().createdAt == request.time;
+      allow create: if isSignedIn() && isValidId(downloadId) && isValidDownloadRecord(incoming()) && incoming().id == downloadId && incoming().ownerUid == request.auth.uid && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isVerifiedEmail() && isValidId(downloadId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(downloadId) && (existing().ownerUid == request.auth.uid || isAdmin());
     }
 
     match /social_campaigns/{campaignId} {
       allow get: if isValidId(campaignId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
-      allow create: if isVerifiedEmail() && isValidId(campaignId) && isValidSocialCampaign(incoming())
+      allow create: if isSignedIn() && isValidId(campaignId) && isValidSocialCampaign(incoming())
         && incoming().id == campaignId
         && incoming().ownerUid == request.auth.uid
         && incoming().status in ['draft', 'pending_oauth']
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedEmail() && isValidId(campaignId) && isValidSocialCampaign(incoming()) && (
+      allow update: if isSignedIn() && isValidId(campaignId) && isValidSocialCampaign(incoming()) && (
         isAdmin() ||
         (
           existing().ownerUid == request.auth.uid
@@ -538,18 +538,18 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['metricType', 'targetCount', 'currentCount', 'targetAudience', 'durationDays', 'budgetKes', 'status', 'notes', 'updatedAt'])
         )
       );
-      allow delete: if isVerifiedEmail() && isValidId(campaignId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(campaignId) && (existing().ownerUid == request.auth.uid || isAdmin());
     }
 
     match /whatsapp_linked_users/{userId} {
       allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerifiedEmail() && isValidId(userId) && isOwner(userId)
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId)
         && isValidWhatsappLinkedUser(incoming())
         && incoming().uid == userId
         && incoming().linkedAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedEmail() && isValidId(userId) && isValidWhatsappLinkedUser(incoming()) && (
+      allow update: if isSignedIn() && isValidId(userId) && isValidWhatsappLinkedUser(incoming()) && (
         isAdmin() ||
         (
           isOwner(userId)
@@ -558,13 +558,13 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
         )
       );
-      allow delete: if isVerifiedEmail() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
     }
 
     match /payment_records/{paymentId} {
       allow get: if isValidId(paymentId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
-      allow create: if isVerifiedEmail() && isValidId(paymentId) && isValidPaymentRecord(incoming())
+      allow create: if isSignedIn() && isValidId(paymentId) && isValidPaymentRecord(incoming())
         && incoming().id == paymentId
         && incoming().ownerUid == request.auth.uid
         && incoming().status == 'PENDING'
@@ -589,7 +589,7 @@ service cloud.firestore {
     match /support_tickets/{ticketId} {
       allow get: if isValidId(ticketId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
-      allow create: if isVerifiedEmail() && isValidId(ticketId) && isValidSupportTicket(incoming())
+      allow create: if isSignedIn() && isValidId(ticketId) && isValidSupportTicket(incoming())
         && incoming().id == ticketId
         && incoming().ownerUid == request.auth.uid
         && incoming().status == 'OPEN'
@@ -606,7 +606,7 @@ service cloud.firestore {
     match /feedback/{feedbackId} {
       allow get: if isValidId(feedbackId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
-      allow create: if isVerifiedEmail() && isValidId(feedbackId) && isValidFeedback(incoming())
+      allow create: if isSignedIn() && isValidId(feedbackId) && isValidFeedback(incoming())
         && incoming().id == feedbackId
         && incoming().ownerUid == request.auth.uid
         && incoming().createdAt == request.time;

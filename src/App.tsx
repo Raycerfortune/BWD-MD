@@ -26,6 +26,8 @@ import { AdminPanelView } from './components/AdminPanelView.tsx';
 import { CommandRegistryView } from './components/CommandRegistryView.tsx';
 import { PublicBotLandingView } from './components/PublicBotLandingView.tsx';
 import { LoginMenu } from './components/LoginMenu.tsx';
+import { DevWorkbenchView } from './components/DevWorkbenchView.tsx';
+import { CommandPalette } from './components/CommandPalette.tsx';
 import {
   DEFAULT_AGENTS,
   DEFAULT_ANNOUNCEMENTS,
@@ -50,9 +52,10 @@ function isBotPathname(): boolean {
 }
 
 function EcosystemAppInner() {
-  const { isAdmin, platformConfig, user, signIn } = useAuth();
+  const { isAdmin, platformConfig, user, firebaseUser, openLoginMenu } = useAuth();
   const [standaloneBotRoute, setStandaloneBotRoute] = useState<boolean>(() => isBotPathname());
   const [showIntro, setShowIntro] = useState(() => !isBotPathname());
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<NavSection>(() =>
     isBotPathname() ? 'bot_public' : 'home',
   );
@@ -106,7 +109,17 @@ function EcosystemAppInner() {
       else if (activeSection === 'bot_public') setActiveSection('home');
     };
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [activeSection]);
 
   // Apply accessibility classes
@@ -221,7 +234,7 @@ function EcosystemAppInner() {
 
   // Seed default announcements/config once when admin first visits
   useEffect(() => {
-    if (!isAdmin || !user) return;
+    if (!isAdmin || !user || !firebaseUser) return;
     const seededKey = 'bwd_xmd_admin_seeded_v1';
     if (localStorage.getItem(seededKey) === 'true') return;
     localStorage.setItem(seededKey, 'true');
@@ -242,7 +255,7 @@ function EcosystemAppInner() {
       }
     };
     void seedDefaults();
-  }, [isAdmin, user]);
+  }, [isAdmin, user, firebaseUser]);
 
   const handleNavigate = (section: NavSection, extra?: { agentId?: string; channelId?: string }) => {
     setSelectedAgentId(extra?.agentId);
@@ -271,7 +284,7 @@ function EcosystemAppInner() {
           <p className="text-sm text-slate-300">{platformConfig.maintenanceMessage}</p>
           <button
             type="button"
-            onClick={() => void signIn()}
+            onClick={() => openLoginMenu('owner')}
             className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#00F0FF] to-[#8B5CF6] text-[#040711] font-semibold text-xs cursor-pointer"
           >
             Administrator Sign In
@@ -291,6 +304,7 @@ function EcosystemAppInner() {
       <EcosystemLayout
         activeSection={activeSection}
         onNavigate={handleNavigate}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
         announcementsCount={announcements.length}
         announcements={announcements}
       >
@@ -357,15 +371,25 @@ function EcosystemAppInner() {
             onNavigate={handleNavigate}
           />
         )}
-        {(activeSection === 'admin' || activeSection === 'developer') && (
+        {activeSection === 'developer' && (
+          <DevWorkbenchView onNavigate={handleNavigate} />
+        )}
+        {activeSection === 'admin' && (
           <AdminPanelView
-            mode={activeSection === 'developer' ? 'developer' : 'admin'}
+            mode="admin"
             bots={bots}
             agents={agents}
             channels={channels}
           />
         )}
       </EcosystemLayout>
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={handleNavigate}
+        agents={agents}
+        channels={channels}
+      />
       <LoginMenu
         variant="modal"
         onNavigate={handleNavigate}

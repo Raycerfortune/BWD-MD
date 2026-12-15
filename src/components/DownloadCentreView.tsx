@@ -63,7 +63,7 @@ function formatBytes(bytes: number): string {
 }
 
 export const DownloadCentreView: React.FC = () => {
-  const { user } = useAuth();
+  const { user, firebaseUser } = useAuth();
   const [urlInput, setUrlInput] = useState('');
   const [inspecting, setInspecting] = useState(false);
   const [inspected, setInspected] = useState<InspectedFile | null>(null);
@@ -83,6 +83,15 @@ export const DownloadCentreView: React.FC = () => {
       setHistory([]);
       return;
     }
+    if (!firebaseUser) {
+      try {
+        const raw = localStorage.getItem(`bwd_local_downloads_${user.uid}`);
+        setHistory(raw ? (JSON.parse(raw) as DownloadHistoryItem[]) : []);
+      } catch {
+        setHistory([]);
+      }
+      return;
+    }
     const loadHistory = async () => {
       try {
         const q = query(
@@ -98,7 +107,7 @@ export const DownloadCentreView: React.FC = () => {
       }
     };
     void loadHistory();
-  }, [user]);
+  }, [user, firebaseUser]);
 
   const handleInspect = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,11 +156,16 @@ export const DownloadCentreView: React.FC = () => {
         status: 'completed',
       };
       try {
-        await setDoc(doc(db, 'downloads', id), {
-          ...entry,
-          ownerUid: user.uid,
-          createdAt: serverTimestamp(),
-        });
+        if (firebaseUser) {
+          await setDoc(doc(db, 'downloads', id), {
+            ...entry,
+            ownerUid: user.uid,
+            createdAt: serverTimestamp(),
+          });
+        } else {
+          const nextList = [entry, ...history].slice(0, 20);
+          localStorage.setItem(`bwd_local_downloads_${user.uid}`, JSON.stringify(nextList));
+        }
         setHistory((prev) => [entry, ...prev]);
       } catch {
         // Non-blocking history write

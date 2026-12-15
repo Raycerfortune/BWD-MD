@@ -28,6 +28,7 @@ import type { NavSection } from './HomeView.tsx';
 interface EcosystemLayoutProps {
   activeSection: NavSection;
   onNavigate: (section: NavSection) => void;
+  onOpenCommandPalette?: () => void;
   announcementsCount: number;
   announcements: Array<{ id: string; title: string; body: string }>;
   children: React.ReactNode;
@@ -54,12 +55,13 @@ const SIDEBAR_ITEMS: Array<{
   { id: 'dashboard', label: 'User Dashboard', icon: User },
   { id: 'support', label: 'Support & Status', icon: LifeBuoy },
   { id: 'admin', label: 'Admin Control Panel', icon: Shield, adminOnly: true },
-  { id: 'developer', label: 'Developer & API Centre', icon: Terminal, adminOnly: true },
+  { id: 'developer', label: 'Dev & Security Lab', icon: Terminal },
 ];
 
 export const EcosystemLayout: React.FC<EcosystemLayoutProps> = ({
   activeSection,
   onNavigate,
+  onOpenCommandPalette,
   announcementsCount,
   announcements,
   children,
@@ -180,6 +182,19 @@ export const EcosystemLayout: React.FC<EcosystemLayoutProps> = ({
           </div>
 
           <div className="pt-4 border-t border-[#00F0FF]/15 space-y-3">
+            {onOpenCommandPalette && (
+              <button
+                type="button"
+                onClick={onOpenCommandPalette}
+                className="w-full flex items-center justify-between px-3.5 py-2 rounded-xl bg-[#040711]/85 border border-[#00F0FF]/25 text-xs text-slate-200 hover:border-[#00F0FF]/55 cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Command className="w-3.5 h-3.5 text-[#00F0FF]" />
+                  Quick Jump / Run
+                </span>
+                <span className="font-mono text-[11px] text-[#00F0FF]">⌘K</span>
+              </button>
+            )}
             <div className="relative">
               <button
                 type="button"

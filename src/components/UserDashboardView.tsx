@@ -46,7 +46,7 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
   health,
   onNavigate,
 }) => {
-  const { user, profile, isAdmin, isSubscriber, accessTierLabel, tvTrial, trialActive, hasTvPremiumAccess, signIn, openLoginMenu, signOutUser } = useAuth();
+  const { user, firebaseUser, profile, isAdmin, isSubscriber, accessTierLabel, tvTrial, trialActive, hasTvPremiumAccess, openLoginMenu, updateProfilePreferences, signOutUser } = useAuth();
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
@@ -69,6 +69,15 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
 
   useEffect(() => {
     if (!user) return;
+    if (!firebaseUser) {
+      try {
+        const raw = localStorage.getItem(`bwd_local_tickets_${user.uid}`);
+        setTickets(raw ? (JSON.parse(raw) as Array<{ id: string; subject: string; status: string; category: string }>) : []);
+      } catch {
+        setTickets([]);
+      }
+      return;
+    }
     const loadTickets = async () => {
       try {
         const q = query(
@@ -86,23 +95,17 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
       }
     };
     void loadTickets();
-  }, [user]);
+  }, [user, firebaseUser]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !profile) return;
     setSavingProfile(true);
     try {
-      await setDoc(
-        doc(db, 'users', user.uid),
-        {
-          ...profile,
-          displayName: displayName.trim() || profile.displayName,
-          language,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
-      );
+      await updateProfilePreferences({
+        displayName: displayName.trim() || profile.displayName,
+        language,
+      });
     } finally {
       setSavingProfile(false);
     }
@@ -122,21 +125,28 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
   const handleSubmitTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      await signIn();
+      openLoginMenu('new_user');
       return;
     }
     const id = `tkt-${Date.now().toString(36)}`;
-    await setDoc(doc(db, 'support_tickets', id), {
-      id,
-      ownerUid: user.uid,
-      subject: ticketSubject.trim(),
-      message: ticketMessage.trim(),
-      category: ticketCategory,
-      status: 'OPEN',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    setTickets((prev) => [{ id, subject: ticketSubject.trim(), status: 'OPEN', category: ticketCategory }, ...prev]);
+    const nextTicket = { id, subject: ticketSubject.trim(), status: 'OPEN', category: ticketCategory };
+    if (firebaseUser) {
+      await setDoc(doc(db, 'support_tickets', id), {
+        ...nextTicket,
+        ownerUid: user.uid,
+        message: ticketMessage.trim(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      try {
+        const nextList = [nextTicket, ...tickets].slice(0, 20);
+        localStorage.setItem(`bwd_local_tickets_${user.uid}`, JSON.stringify(nextList));
+      } catch {
+        // ignore
+      }
+    }
+    setTickets((prev) => [nextTicket, ...prev]);
     setTicketSubject('');
     setTicketMessage('');
     setTicketSaved(true);
@@ -146,18 +156,20 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
   const handleSubmitFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      await signIn();
+      openLoginMenu('new_user');
       return;
     }
     const id = `fb-${Date.now().toString(36)}`;
-    await setDoc(doc(db, 'feedback', id), {
-      id,
-      ownerUid: user.uid,
-      rating,
-      category: 'ecosystem',
-      comment: feedbackComment.trim(),
-      createdAt: serverTimestamp(),
-    });
+    if (firebaseUser) {
+      await setDoc(doc(db, 'feedback', id), {
+        id,
+        ownerUid: user.uid,
+        rating,
+        category: 'ecosystem',
+        comment: feedbackComment.trim(),
+        createdAt: serverTimestamp(),
+      });
+    }
     setFeedbackComment('');
     setFeedbackSent(true);
     window.setTimeout(() => setFeedbackSent(false), 3000);

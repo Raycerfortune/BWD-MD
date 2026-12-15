@@ -45,7 +45,7 @@ const INTEGRATION_LABELS: Record<BotSeedItem['integrationType'], string> = {
 };
 
 export const WhatsAppBotsView: React.FC<WhatsAppBotsViewProps> = ({ bots, onNavigate }) => {
-  const { user, isAdmin, isSubscriber } = useAuth();
+  const { user, firebaseUser, isAdmin, isSubscriber } = useAuth();
   const [botV2, setBotV2] = useState<BotV2StatusPayload | null>(null);
   const [copiedBotLink, setCopiedBotLink] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -109,7 +109,7 @@ export const WhatsAppBotsView: React.FC<WhatsAppBotsViewProps> = ({ bots, onNavi
   };
 
   const logAudit = async (action: string, target: string, details: string) => {
-    if (!user) return;
+    if (!user || !firebaseUser) return;
     const logRef = doc(collection(db, 'audit_logs'));
     await setDoc(logRef, {
       id: logRef.id,
@@ -125,6 +125,10 @@ export const WhatsAppBotsView: React.FC<WhatsAppBotsViewProps> = ({ bots, onNavi
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !isAdmin) return;
+    if (!firebaseUser) {
+      setFormError('Sign in with your verified Google Admin account to publish changes to the shared Firestore catalog.');
+      return;
+    }
     setFormError('');
 
     if (!/^https?:\/\/.+/.test(accessUrl.trim())) {
@@ -182,7 +186,7 @@ export const WhatsAppBotsView: React.FC<WhatsAppBotsViewProps> = ({ bots, onNavi
   };
 
   const handleToggleActive = async (bot: BotSeedItem) => {
-    if (!isAdmin) return;
+    if (!isAdmin || !firebaseUser) return;
     try {
       await setDoc(
         doc(db, 'whatsapp_bots', bot.id),
@@ -200,7 +204,7 @@ export const WhatsAppBotsView: React.FC<WhatsAppBotsViewProps> = ({ bots, onNavi
   };
 
   const handleDelete = async (bot: BotSeedItem) => {
-    if (!isAdmin) return;
+    if (!isAdmin || !firebaseUser) return;
     try {
       await deleteDoc(doc(db, 'whatsapp_bots', bot.id));
       await logAudit('DELETE_WHATSAPP_BOT', bot.id, bot.name);
@@ -230,15 +234,17 @@ export const WhatsAppBotsView: React.FC<WhatsAppBotsViewProps> = ({ bots, onNavi
         ? 'reachable'
         : 'unreachable';
 
-      await setDoc(
-        doc(db, 'whatsapp_bots', bot.id),
-        {
-          ...bot,
-          connectionStatus: nextStatus,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
-      );
+      if (firebaseUser) {
+        await setDoc(
+          doc(db, 'whatsapp_bots', bot.id),
+          {
+            ...bot,
+            connectionStatus: nextStatus,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+      }
 
       setProbeResult((prev) => ({
         ...prev,

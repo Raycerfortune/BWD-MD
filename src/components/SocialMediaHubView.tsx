@@ -73,7 +73,7 @@ const METRIC_OPTIONS: Array<{
 ];
 
 export const SocialMediaHubView: React.FC = () => {
-  const { user, signIn } = useAuth();
+  const { user, firebaseUser, openLoginMenu } = useAuth();
   const [campaigns, setCampaigns] = useState<CampaignItem[]>([]);
   const [platform, setPlatform] = useState<CampaignItem['platform']>('instagram');
   const [handleOrUrl, setHandleOrUrl] = useState('');
@@ -105,6 +105,15 @@ export const SocialMediaHubView: React.FC = () => {
       setCampaigns([]);
       return;
     }
+    if (!firebaseUser) {
+      try {
+        const raw = localStorage.getItem(`bwd_local_social_${user.uid}`);
+        setCampaigns(raw ? (JSON.parse(raw) as CampaignItem[]) : []);
+      } catch {
+        setCampaigns([]);
+      }
+      return;
+    }
     const loadCampaigns = async () => {
       try {
         const q = query(
@@ -120,7 +129,7 @@ export const SocialMediaHubView: React.FC = () => {
       }
     };
     void loadCampaigns();
-  }, [user]);
+  }, [user, firebaseUser]);
 
   const isPlatformApiConnected = (plat: CampaignItem['platform']): boolean => {
     if (!apiStatus) return false;
@@ -134,7 +143,7 @@ export const SocialMediaHubView: React.FC = () => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      await signIn();
+      openLoginMenu('new_user');
       return;
     }
     setSaving(true);
@@ -161,25 +170,37 @@ export const SocialMediaHubView: React.FC = () => {
     };
 
     try {
-      await setDoc(doc(db, 'social_campaigns', id), {
-        ...item,
-        ownerUid: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      if (firebaseUser) {
+        await setDoc(doc(db, 'social_campaigns', id), {
+          ...item,
+          ownerUid: user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const nextList = [item, ...campaigns].slice(0, 25);
+        localStorage.setItem(`bwd_local_social_${user.uid}`, JSON.stringify(nextList));
+      }
       setCampaigns((prev) => [item, ...prev]);
       setHandleOrUrl('');
       setTargetAudience('');
       setNotes('');
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `social_campaigns/${id}`);
+      if (firebaseUser) {
+        handleFirestoreError(err, OperationType.CREATE, `social_campaigns/${id}`);
+      }
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    await deleteDoc(doc(db, 'social_campaigns', id));
+    if (firebaseUser) {
+      await deleteDoc(doc(db, 'social_campaigns', id));
+    } else if (user) {
+      const nextList = campaigns.filter((c) => c.id !== id);
+      localStorage.setItem(`bwd_local_social_${user.uid}`, JSON.stringify(nextList));
+    }
     setCampaigns((prev) => prev.filter((c) => c.id !== id));
   };
 

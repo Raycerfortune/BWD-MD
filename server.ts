@@ -193,6 +193,8 @@ async function startServer() {
   const emailLoginSchema = z.object({
     email: z.string().email().max(254),
     password: z.string().min(1).max(128),
+    displayName: z.string().max(80).optional(),
+    language: z.enum(['en', 'sw', 'fr']).optional(),
   });
 
   const adminLoginSchema = z.object({
@@ -900,6 +902,50 @@ async function startServer() {
       res.json({ items });
     } catch (error: unknown) {
       res.status(502).json({ error: error instanceof Error ? error.message : 'Public archive search failed.' });
+    }
+  });
+
+  // SSRF-Safe HTTP Security & Response Header Inspector (Developer Workbench)
+  app.post('/api/dev/inspect-headers', async (req, res) => {
+    const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+    if (!rawUrl) {
+      res.status(400).json({ error: 'Enter a valid public https:// or http:// URL.' });
+      return;
+    }
+    const started = Date.now();
+    try {
+      const safeUrl = await validateSafeExternalUrl(rawUrl);
+      const upstream = await fetch(safeUrl.toString(), {
+        method: 'HEAD',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(7000),
+      });
+      const latencyMs = Date.now() - started;
+      const headers: Record<string, string> = {};
+      upstream.headers.forEach((value, key) => {
+        headers[key] = value;
+      });
+      const securityHeaders = {
+        hsts: Boolean(headers['strict-transport-security']),
+        csp: Boolean(headers['content-security-policy']),
+        xContentTypeOptions: Boolean(headers['x-content-type-options']),
+        xFrameOptions: Boolean(headers['x-frame-options']),
+        referrerPolicy: Boolean(headers['referrer-policy']),
+      };
+      res.json({
+        url: safeUrl.toString(),
+        finalUrl: upstream.url || safeUrl.toString(),
+        statusCode: upstream.status,
+        statusText: upstream.statusText,
+        https: safeUrl.protocol === 'https:',
+        latencyMs,
+        headers,
+        securityHeaders,
+      });
+    } catch (error: unknown) {
+      res.status(400).json({
+        error: error instanceof Error ? error.message : 'Unable to inspect remote endpoint.',
+      });
     }
   });
 
