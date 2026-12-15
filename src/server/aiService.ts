@@ -1,11 +1,11 @@
 import { GoogleGenAI } from '@google/genai';
 
 const ALLOWED_GEMINI_MODELS = new Set([
-  'gemini-4-hydrogen',
   'gemini-3.5-flash-lite',
+  'gemini-4-hydrogen',
 ]);
 
-const DEFAULT_MODEL = 'gemini-4-hydrogen';
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -193,17 +193,50 @@ export async function generateAiResponse(params: {
 
   parts.push({ text: combinedPrompt });
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: { parts },
-    config: {
-      systemInstruction: fullSystemInstruction,
-    },
-  });
+  const candidateModels = Array.from(
+    new Set([model, 'gemini-3.5-flash-lite', 'gemini-4-hydrogen']),
+  );
 
-  return {
-    text: response.text || '',
-    provider: 'gemini',
-    model,
-  };
+  let lastError: unknown = null;
+  for (const candidate of candidateModels) {
+    try {
+      const response = await ai.models.generateContent({
+        model: candidate,
+        contents: { parts },
+        config: {
+          systemInstruction: fullSystemInstruction,
+        },
+      });
+      return {
+        text: response.text || '',
+        provider: 'gemini',
+        model: candidate,
+      };
+    } catch (err: unknown) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransientModelIssue =
+        msg.includes('503') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('high demand') ||
+        msg.includes('429') ||
+        msg.includes('404');
+      if (!isTransientModelIssue) {
+        break;
+      }
+    }
+  }
+
+  let cleanMsg = 'BUSH BRAIN AI is temporarily busy. Please try again in a moment.';
+  if (lastError instanceof Error && lastError.message) {
+    try {
+      const parsed = JSON.parse(lastError.message) as { error?: { message?: string } };
+      cleanMsg = parsed.error?.message || lastError.message;
+    } catch {
+      cleanMsg = lastError.message;
+    }
+  }
+  const finalErr = new Error(cleanMsg) as Error & { statusCode?: number };
+  finalErr.statusCode = 503;
+  throw finalErr;
 }

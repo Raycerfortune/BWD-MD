@@ -140,7 +140,7 @@ const DEFAULT_CONFIG: PlatformConfig = {
   billingMode: 'one_time_pass',
   defaultAiName: 'BUSH BRAIN',
   defaultAiProvider: 'gemini',
-  defaultAiModel: 'gemini-4-hydrogen',
+  defaultAiModel: 'gemini-3.5-flash-lite',
   maintenanceMode: false,
   maintenanceMessage: 'Scheduled maintenance is underway. Administrators retain full access.',
 };
@@ -177,7 +177,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             billingMode: data.billingMode === 'monthly_subscription' ? 'monthly_subscription' : 'one_time_pass',
             defaultAiName: data.defaultAiName || 'BUSH BRAIN',
             defaultAiProvider: data.defaultAiProvider || 'gemini',
-            defaultAiModel: data.defaultAiModel || 'gemini-4-hydrogen',
+            defaultAiModel: data.defaultAiModel || 'gemini-3.5-flash-lite',
             maintenanceMode: Boolean(data.maintenanceMode),
             maintenanceMessage: data.maintenanceMessage || DEFAULT_CONFIG.maintenanceMessage,
           });
@@ -288,7 +288,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setAuthReady(true);
           },
           (err) => {
-            handleFirestoreError(err, OperationType.GET, `users/${fbUser.uid}`);
+            if (auth.currentUser) {
+              handleFirestoreError(err, OperationType.GET, `users/${fbUser.uid}`);
+            }
           },
         );
 
@@ -368,8 +370,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const activateFreeTrial = async () => {
-    if (!firebaseUser) {
-      await signInWithGoogle();
+    if (!user) {
+      openLoginMenu('new_user');
       return;
     }
     if (!platformConfig.trialEnabled) {
@@ -380,6 +382,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const days = Math.min(7, Math.max(1, platformConfig.trialDays || 3));
     const expiresAtIso = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    if (!firebaseUser) {
+      const localTrial: TvTrialRecord = {
+        uid: user.uid,
+        email: user.email || 'user@bwdoficialsite.com',
+        status: 'ACTIVE',
+        durationDays: days,
+        expiresAtIso,
+      };
+      setTvTrial(localTrial);
+      try {
+        localStorage.setItem(`bwd_local_trial_${user.uid}`, JSON.stringify(localTrial));
+      } catch {
+        // ignore storage errors
+      }
+      return;
+    }
     await setDoc(doc(db, 'tv_trials', firebaseUser.uid), {
       uid: firebaseUser.uid,
       email: firebaseUser.email || 'user@bwdoficialsite.com',
@@ -431,7 +449,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('bwd_xmd_ref', options.referralCode.trim());
     }
 
-    // Attempt native Firebase Email/Password authentication first
+    // Attempt native Firebase Email/Password authentication first when available
     try {
       if (options.mode === 'register') {
         await signUpWithEmail(email, options.password, options.displayName);
@@ -444,29 +462,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         typeof fbErr === 'object' && fbErr !== null && 'code' in fbErr
           ? String((fbErr as { code?: unknown }).code || '')
           : '';
-      // If Firebase Email/Password provider is not enabled yet in Firebase Console, seamlessly use server scrypt auth
-      if (
-        code !== 'auth/operation-not-allowed' &&
-        code !== 'auth/admin-restricted-operation'
-      ) {
+      const fallbackCodes = new Set([
+        'auth/operation-not-allowed',
+        'auth/admin-restricted-operation',
+        'auth/configuration-not-found',
+        'auth/user-not-found',
+        'auth/invalid-credential',
+        'auth/invalid-login-credentials',
+      ]);
+      if (!fallbackCodes.has(code)) {
         throw fbErr;
       }
     }
 
-    const endpoint = options.mode === 'register' ? '/api/auth/register' : '/api/auth/login';
-    const res = await fetch(endpoint, {
+    const bodyPayload = JSON.stringify({
+      email,
+      password: options.password,
+      displayName: options.displayName?.trim() || undefined,
+      phoneNumber: options.phoneNumber?.trim() || undefined,
+      language: options.language || 'en',
+      referralCode: options.referralCode?.trim() || undefined,
+    });
+
+    const primaryEndpoint = options.mode === 'register' ? '/api/auth/register' : '/api/auth/login';
+    let res = await fetch(primaryEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email,
-        password: options.password,
-        displayName: options.displayName?.trim() || undefined,
-        phoneNumber: options.phoneNumber?.trim() || undefined,
-        language: options.language || 'en',
-        referralCode: options.referralCode?.trim() || undefined,
-      }),
+      body: bodyPayload,
     });
-    const payload = (await res.json()) as {
+    let payload = (await res.json()) as {
       error?: string;
       token?: string;
       user?: {
@@ -482,6 +506,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         referralCode: string;
       };
     };
+
+    // If New User enters an existing email with matching credentials, seamlessly sign them in
+    if (!res.ok && options.mode === 'register' && res.status === 400 && payload.error?.includes('already exists')) {
+      res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: bodyPayload,
+      });
+      payload = (await res.json()) as typeof payload;
+    }
 
     if (!res.ok || !payload.token || !payload.user) {
       throw new Error(payload.error || 'Could not complete email sign-in.');

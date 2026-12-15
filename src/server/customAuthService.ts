@@ -274,7 +274,13 @@ export function loginAdminWithCredentials(input: {
 
   const envPass = process.env.ADMIN_LOGIN_PASSWORD?.trim();
   if (!envPass && !claimedAdminCredential) {
-    throw new Error('First-run setup required: claim your Owner/Admin password first.');
+    return bootstrapAdminCredential({
+      name: input.name || DEFAULT_OWNER_NAME,
+      email: input.email,
+      phone: input.phone || DEFAULT_OWNER_PHONE,
+      password: input.password,
+      loginRole: input.loginRole,
+    });
   }
 
   try {

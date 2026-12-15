@@ -198,8 +198,8 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({
       );
       const snap = await getDocs(q);
       setMessages(snap.docs.map((d) => d.data() as ChatMessage));
-    } catch (err) {
-      handleFirestoreError(err, OperationType.LIST, `ai_conversations/${convId}/messages`);
+    } catch {
+      setMessages([]);
     }
   };
 
@@ -386,6 +386,10 @@ export const AIAssistantView: React.FC<AIAssistantViewProps> = ({
   const handleCreateCustomAgent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isAdmin || !user) return;
+    if (!firebaseUser) {
+      setErrorMsg('Sign in with your verified Google Admin account to publish custom agents to Firestore.');
+      return;
+    }
     setSavingAgent(true);
     const id = `agent-${newAgentName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 28)}-${Date.now().toString(36)}`;
     try {
